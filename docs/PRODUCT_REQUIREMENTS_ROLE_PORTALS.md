@@ -60,3 +60,51 @@ The web app and Android app must use the same backend, identity service, databas
 
 ## 8. Current implementation note
 The repository currently contains an early prototype. This specification describes required future work; it does not mean the role portals, secure authentication, staff management, task workflow, KYC, payments, tracking or production controls are already implemented.
+
+
+## 9. Owner control centre — full business/app administration
+The Owner portal must include a dedicated **App & Business Control Centre**. The Owner is the highest-privilege business administrator and must be able to manage the app's operational configuration from the dashboard without needing a developer for routine changes.
+
+### 9.1 Service catalogue management
+- Create, edit, duplicate, publish, unpublish, pause, archive and restore services.
+- Configure service name, Hindi/English descriptions, icon/image, category, vehicle type, passenger/load capacity, service areas, operating hours, availability, eligibility rules, required partner type/documents, add-ons and display order.
+- Enable/disable a service globally or by city/branch/area, date range, customer segment or partner eligibility.
+- Configure service-specific fare rules, minimum fare, base fare, per-km/per-hour rates, waiting, night/holiday/extra-stop/toll/parking charges, taxes and cancellation rules, with preview and effective dates.
+- A paused/unpublished service must disappear from new customer booking options while preserving historical bookings and invoices.
+
+### 9.2 App content, navigation and layout configuration
+- Manage home-screen sections, service tiles, banners, announcements, FAQs, help/contact details, policies, onboarding text, labels and supported languages.
+- Add/remove/reorder menu items, dashboard cards, shortcuts and service categories; control visibility separately for customer, partner and staff roles.
+- Upload/replace permitted content images and icons; manage content drafts, preview changes, publish and schedule publication.
+- Support safe configuration of theme tokens (brand colours, typography scale and component style) while preserving the approved original STS logo asset exactly.
+
+### 9.3 Accounts, access and organisation control
+- Search and view all customer, partner-applicant, active partner, staff and delegated-admin accounts with filters and status history.
+- Suspend, reactivate, lock, unlock, revoke sessions, force password reset, require re-verification, or close an account according to policy and applicable law.
+- Change staff role/permissions and branch/region scope; create and deactivate staff; manage role templates and permission sets.
+- Owner can approve/reject partner applications, activate/deactivate partners, and manage partner/vehicle/fleet status. Every partner activation requires an explicit Owner approval record.
+- Protect the primary Owner account: no staff or delegated admin can disable, demote, or delete the last active Owner. High-impact changes require re-authentication and confirmation.
+
+### 9.4 Operations and platform settings
+- Configure serviceable cities/regions, branches, dispatch rules, booking limits, operating hours, support escalation, notification templates/channels, payment provider settings, tax/business details, and maintenance/announcement mode.
+- Configure feature flags and staged rollout (test group, percentage, region or role), with immediate rollback to the last known good configuration.
+- View system health, API/integration status, queue/booking/payment exceptions, activity metrics, audit events and exportable operational reports.
+- Configure integrations only through server-side secret references; never reveal or store gateway/API secrets in browser or Android app settings.
+
+### 9.5 Safe change management and audit
+- All configuration changes must be versioned with before/after values, actor, timestamp, reason, scope and effective time.
+- Provide draft → preview → publish workflow, change history, rollback and an audit log that ordinary staff cannot alter.
+- Destructive actions (delete/archive, disable account/service, change fare or payment configuration, enable maintenance mode) require explicit confirmation; critical actions require recent re-authentication and, where configured, a second Owner approval.
+- Prefer archive/soft-delete for business records. Never cascade-delete historic bookings, payments, invoices, audit events or legally required records when a service/account is removed.
+- Provide a global emergency pause for new bookings or a selected service, without destroying data or blocking Owner access to recovery controls.
+
+### 9.6 Boundary: configurable control versus software redevelopment
+The Owner should be able to change business services, screens/sections, content, ordering, visibility, pricing, operating rules, accounts, permissions and supported feature flags through the control centre. This is not an unsafe in-app source-code editor: new code-level features, database migrations, security architecture changes and major app releases still require tested developer releases. Owner configuration must never bypass server-side security, payment compliance, audit safeguards or platform rules.
+
+### 9.7 Acceptance tests for Owner control
+- Owner can add a new service, configure it, preview/publish it, reorder it, pause it and restore it; customer booking options reflect the change without an app rebuild where supported by remote configuration.
+- Owner can change role-specific navigation/content and see the effective configuration on web and Android.
+- Owner can suspend an account and its active sessions immediately; the affected user cannot continue API operations.
+- Non-Owner attempts to call Owner control APIs are denied server-side.
+- Rollback restores a previous configuration version; historical bookings/payments remain intact.
+- Audit records exist for every high-impact action and cannot be edited by staff.
