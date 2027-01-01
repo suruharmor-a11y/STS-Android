@@ -68,3 +68,5 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+# Rebuild after syncing the updated STS Android Help Centre interface.
