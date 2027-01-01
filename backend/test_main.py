@@ -33,9 +33,7 @@ class STSApiTests(unittest.TestCase):
             name="Test Driver", mobile="9876543210", partner_type="driver"))
         self.assertFalse(created["partner_active"])
         approved = main.owner_decision(
-            created["application_id"],
-            main.DecisionIn(approved=True, reason="Verified by owner"),
-            self.owner_headers)
+            created["application_id"], True, self.owner_headers)
         self.assertTrue(approved["partner_active"])
         self.assertEqual(approved["status"], "approved")
 
