@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'android/**'
+      - 'backend/**'
       - '.github/workflows/android-apk.yml'
 
 permissions:
@@ -16,6 +17,18 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+
+      - name: Check backend API
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validate backend syntax and import
+        run: |
+          pip install -r backend/requirements.txt
+          python -m py_compile backend/main.py
+          cd backend
+          python -c "from main import app; print('STS API routes:', len(app.routes))"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
