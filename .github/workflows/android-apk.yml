@@ -26,7 +26,8 @@ jobs:
       - name: Validate backend syntax and import
         run: |
           pip install -r backend/requirements.txt
-          python -m py_compile backend/main.py
+          python -m py_compile backend/main.py backend/test_main.py
+          python -m unittest discover -s backend -p 'test_*.py' -v
           cd backend
           python -c "from main import app; print('STS API routes:', len(app.routes))"
 
