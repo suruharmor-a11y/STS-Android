@@ -18,7 +18,7 @@ permissions:
 
 concurrency:
   group: sts-android-apk-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -64,15 +64,6 @@ jobs:
       - name: Build Android debug APK
         working-directory: android
         run: gradle --no-daemon --stacktrace assembleDebug
-
-      - name: Inspect APK package metadata
-        run: |
-          APK=android/app/build/outputs/apk/debug/app-debug.apk
-          test -s "$APK"
-          file "$APK"
-          sha256sum "$APK"
-          unzip -t "$APK" >/dev/null
-          grep -q 'in.sts.app' android/app/build/outputs/apk/debug/output-metadata.json || true
 
       - name: Verify APK file and package metadata
         run: |
