@@ -94,7 +94,7 @@ class PartnerApplicationIn(BaseModel):
 class FareQuoteIn(BaseModel):
     pickup: str = Field(min_length=3, max_length=240)
     drop: str = Field(min_length=3, max_length=240)
-    vehicle_category: str = Field(min_length=2, max_length=40)
+    vehicle_category: str = Field(pattern=r"^(cargo_3w|pickup|mini_truck|light_truck|medium_truck|heavy_truck)$")
     pickup_latitude: float | None = Field(default=None, ge=-90, le=90)
     pickup_longitude: float | None = Field(default=None, ge=-180, le=180)
     cargo_type: str = Field(default="सामान", min_length=2, max_length=120)
@@ -133,7 +133,7 @@ class UserRoleIn(BaseModel):
 
 
 class FareRuleIn(BaseModel):
-    vehicle_category: str = Field(min_length=2, max_length=40)
+    vehicle_category: str = Field(pattern=r"^(cargo_3w|pickup|mini_truck|light_truck|medium_truck|heavy_truck)$")
     base_fare: Decimal = Field(ge=0, le=100000)
     per_km: Decimal = Field(ge=0, le=10000)
     waiting_per_minute: Decimal = Field(default=Decimal("0"), ge=0, le=1000)
