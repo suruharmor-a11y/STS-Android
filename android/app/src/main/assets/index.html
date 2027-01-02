@@ -46,7 +46,7 @@
  <p class="muted">Approved HTTPS backend URL configure करें। OTP और access token source code में नहीं रखे जाते।</p>
  <form id="apiConfigForm"><div class="field"><label>HTTPS API Base URL</label><input id="apiBaseInput" type="url" placeholder="https://api.your-domain.example" required></div><button class="btn dark">Save API URL</button></form>
  <div id="apiConfigResult" class="notice" role="status">Backend not configured. Real booking is disabled.</div>
- <form id="otpRequestForm"><div class="field"><label>Mobile number (E.164)</label><input name="phone" type="tel" pattern="\\+[1-9][0-9]{7,14}" required placeholder="+919876543210"></div><button class="btn">Send OTP</button></form>
+ <form id="otpRequestForm"><div class="field"><label>Mobile number (E.164)</label><input name="phone" type="tel" pattern="\+[1-9][0-9]{7,14}" required placeholder="+919876543210"></div><button class="btn">Send OTP</button></form>
  <form id="otpVerifyForm"><div class="field"><label>OTP</label><input name="token" inputmode="numeric" pattern="[0-9]{6,8}" maxlength="8" required></div><button class="btn dark">Verify & Login</button></form>
  <div id="authResult" class="notice" role="status">Not signed in.</div>
 </section>
