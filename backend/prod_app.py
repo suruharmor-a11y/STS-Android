@@ -105,6 +105,11 @@ class DriverStatusIn(BaseModel):
     online: bool
 
 
+class DriverLocationIn(BaseModel):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+
+
 class TripStatusIn(BaseModel):
     status: str = Field(pattern=r"^(arriving|started|completed)$")
 
@@ -344,6 +349,22 @@ def driver_availability(data: DriverStatusIn, user=Depends(require_roles("driver
     audit(db, user["id"], "driver.availability_changed", "driver", user["id"], {"online": data.online})
     db.commit()
     return {"online": driver.online}
+
+
+@app.post("/v1/driver/location")
+def update_driver_location(data: DriverLocationIn, user=Depends(require_roles("driver")),
+                           db: Session = Depends(get_db)):
+    driver = db.get(Driver, user["id"])
+    if driver is None or not driver.approved:
+        raise HTTPException(403, "Approved driver required")
+    if not driver.online:
+        raise HTTPException(409, "Driver must be online to share location")
+    driver.latitude = data.latitude
+    driver.longitude = data.longitude
+    driver.location_updated_at = utcnow()
+    driver.updated_at = utcnow()
+    db.commit()
+    return {"updated": True, "location_updated_at": driver.location_updated_at.isoformat()}
 
 
 @app.get("/v1/driver/dispatch")
