@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - work/enterprise-apk-release
+      - work/sts-full-platform-v1
     paths:
       - 'android/**'
       - 'backend/**'
