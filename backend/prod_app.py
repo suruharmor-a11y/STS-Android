@@ -47,12 +47,12 @@ def provider_config():
 
 
 class OtpRequest(BaseModel):
-    phone: str = Field(pattern=r"^\\+[1-9][0-9]{7,14}$")
+    phone: str = Field(pattern=r"^\+[1-9][0-9]{7,14}$")
     captcha_token: str | None = Field(default=None, max_length=4096)
 
 
 class OtpVerify(BaseModel):
-    phone: str = Field(pattern=r"^\\+[1-9][0-9]{7,14}$")
+    phone: str = Field(pattern=r"^\+[1-9][0-9]{7,14}$")
     token: str = Field(pattern=r"^[0-9]{6,8}$")
     captcha_token: str | None = Field(default=None, max_length=4096)
 
