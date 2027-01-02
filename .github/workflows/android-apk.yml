@@ -43,6 +43,31 @@ jobs:
           python -m py_compile backend/main.py backend/test_main.py
           python -m unittest discover -s backend -p 'test_*.py' -v
           cd backend
+          python - <<'PY'
+          import os, tempfile
+          from fastapi.testclient import TestClient
+          import main
+          temp = tempfile.TemporaryDirectory()
+          main.DB = os.path.join(temp.name, 'api.sqlite3')
+          client = TestClient(main.app)
+          assert client.get('/health').status_code == 200
+          quote = client.post('/api/fare-quotes', json={'vehicle_type':'Car','distance_km':10,'waiting_minutes':5})
+          assert quote.status_code == 200 and quote.json()['estimated_total'] == 217.5
+          booking = client.post('/api/bookings', json={'customer_name':'Test User','mobile':'9876543210','pickup':'Udaipur','drop':'Salumbar','vehicle_type':'Car','distance_km':10})
+          assert booking.status_code == 201
+          bid = booking.json()['booking_id']
+          assert client.get('/api/bookings/'+bid).status_code == 200
+          partner = client.post('/api/partner-applications', json={'name':'Demo Driver','mobile':'9876543210','partner_type':'driver'})
+          assert partner.status_code == 201 and partner.json()['partner_active'] is False
+          aid = partner.json()['application_id']
+          assert client.get('/api/partner-applications/'+aid, params={'mobile':'9876543210'}).status_code == 200
+          cancelled = client.post('/api/bookings/'+bid+'/cancel', params={'mobile':'9876543210'})
+          assert cancelled.status_code == 200 and cancelled.json()['status'] == 'cancelled'
+          print('STS API integration smoke tests: PASS')
+          temp.cleanup()
+          PY
+          cd ..
+          cd backend
           python -c "from fastapi.testclient import TestClient; import tempfile, os, main; d=tempfile.TemporaryDirectory(); main.DB=os.path.join(d.name, 'api.sqlite3'); c=TestClient(main.app); assert c.get('/health').status_code == 200; q=c.post('/api/fare-quotes', json={'vehicle_type':'Car','distance_km':10,'waiting_minutes':5}); assert q.status_code == 200 and q.json()['estimated_total'] == 217.5; b=c.post('/api/bookings', json={'customer_name':'Test User','mobile':'9876543210','pickup':'Udaipur','drop':'Salumbar','vehicle_type':'Car','distance_km':10}); assert b.status_code == 201; assert c.get('/api/bookings/'+b.json()['booking_id']).status_code == 200; p=c.post('/api/partner-applications', json={'name':'Demo Driver','mobile':'9876543210','partner_type':'driver'}); assert p.status_code == 201 and p.json()['partner_active'] is False; assert c.get('/api/partner-applications/'+p.json()['application_id'], params={'mobile':'9876543210'}).status_code == 200; assert c.post('/api/bookings/'+b.json()['booking_id']+'/cancel', params={'mobile':'9876543210'}).json()['status'] == 'cancelled'; print('STS API integration smoke tests: PASS'); d.cleanup()"
           cd ..
           cd backend
