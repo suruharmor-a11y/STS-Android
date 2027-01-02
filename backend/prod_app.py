@@ -87,7 +87,7 @@ class OtpVerify(BaseModel):
 class PartnerApplicationIn(BaseModel):
     partner_type: str = Field(pattern=r"^(driver|vehicle_owner|fleet_owner)$")
     legal_name: str = Field(min_length=2, max_length=120)
-    vehicle_category: str = Field(min_length=2, max_length=40)
+    vehicle_category: str = Field(pattern=r"^(cargo_3w|pickup|mini_truck|light_truck|medium_truck|heavy_truck)$")
     vehicle_registration: str = Field(min_length=4, max_length=30)
 
 
