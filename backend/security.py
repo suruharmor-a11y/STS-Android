@@ -45,12 +45,18 @@ def current_user(
     except Exception:
         raise HTTPException(401, "Invalid or expired access token")
     profile = db.get(UserProfile, user_id)
+    is_configured_owner = bool(os.getenv("STS_OWNER_USER_ID")) and str(user_id) == os.getenv("STS_OWNER_USER_ID")
     if profile is None:
         phone = claims.get("phone") or ""
         if not phone:
             raise HTTPException(403, "Verified phone number is required")
-        profile = UserProfile(id=user_id, phone=phone, role="customer")
+        profile = UserProfile(id=user_id, phone=phone,
+                              role="owner" if is_configured_owner else "customer")
         db.add(profile)
+        db.commit()
+        db.refresh(profile)
+    elif is_configured_owner and profile.role != "owner":
+        profile.role = "owner"
         db.commit()
         db.refresh(profile)
     if not profile.active:
