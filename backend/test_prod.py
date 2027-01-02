@@ -121,6 +121,19 @@ class ProductionApiTests(unittest.TestCase):
             owner_user["claims"]["aal"] = "aal2"
             self.assertEqual(require_owner(owner_user), owner_user)
 
+    def test_owner_can_assign_staff_but_not_driver_role(self):
+        owner_user = {"id": self.owner_id, "profile": self.owner_profile,
+                      "claims": {"aal": "aal2"}}
+        result = prod_app.owner_set_user_role(
+            self.customer_id, prod_app.UserRoleIn(role="staff"),
+            owner=owner_user, db=self.db)
+        self.assertEqual(result["role"], "staff")
+        with self.assertRaises(prod_app.HTTPException) as err:
+            prod_app.owner_set_user_role(
+                self.customer_id, prod_app.UserRoleIn(role="driver"),
+                owner=owner_user, db=self.db)
+        self.assertEqual(err.exception.status_code, 422)
+
     def test_driver_must_be_approved_and_online_to_dispatch(self):
         self.user = {"id": self.driver_id, "profile": self.driver_profile, "claims": {"aal": "aal1"}}
         self.db.add(Driver(user_id=self.driver_id, vehicle_category="Car",
