@@ -108,3 +108,44 @@ The Owner should be able to change business services, screens/sections, content,
 - Non-Owner attempts to call Owner control APIs are denied server-side.
 - Rollback restores a previous configuration version; historical bookings/payments remain intact.
 - Audit records exist for every high-impact action and cannot be edited by staff.
+
+
+## 10. Premium customer experience and product design vision
+The product direction is **Uber-grade user experience + Rapido-like booking simplicity + a distinct STS identity**. This is a quality and usability benchmark, not a request to copy another company's protected branding or interface assets.
+
+### 10.1 Brand and design system
+- Use the approved original STS logo exactly as supplied; do not redraw, recolour, crop or recreate it. If a production-resolution source asset is unavailable, use a clearly labelled temporary wordmark and request the original asset rather than fabricating a logo.
+- Brand palette: premium Navy Blue + Metallic Gold + White, with accessible contrast and restrained gold accents.
+- Build a consistent design system for typography, spacing, buttons, cards, icons, navigation, forms, map surfaces, status chips, dialogs and motion.
+- Use original, properly licensed vehicle, fleet, route and service imagery. The experience should feel like a credible national transport company, not a taxi-only demo.
+- Support Hindi and English, responsive layouts for phone/tablet/desktop, accessibility, reduced motion and clear loading/empty/offline/error/success states.
+
+### 10.2 Customer home and booking journey
+- Home should make pickup and destination entry prominent, with a clear primary booking action.
+- Provide discoverable entry points for City Ride, Outstation, Car Rental, Bus & Coach, Truck & Logistics and other Owner-published services.
+- Show recent destinations, relevant offers/promotions, service information and customer support where configured.
+- Keep the booking flow short: choose service/vehicle, enter trip details, show a transparent fare estimate and terms, confirm, then show booking status and trip details.
+- Do not show fabricated availability, fares, driver details, live maps or tracking. Label estimates and unavailable integrations honestly.
+
+### 10.3 Role-specific experiences
+- Customer app: simple discovery, booking, status, trip history, receipts and support.
+- Driver/partner app: application status, approved vehicle/availability, assigned trips, navigation handoff and earnings records according to permissions.
+- Staff portal: task-focused operations with only assigned modules and records.
+- Owner dashboard: premium business overview and full App & Business Control Centre described above.
+
+### 10.4 Functional interaction rules
+- Every visible button, link, menu item and form must perform its stated action or be visibly marked unavailable/coming soon; no decorative fake controls.
+- Provide validation, confirmation for destructive actions, duplicate-submit protection, useful error messages and retry paths.
+- Booking status and tracking must be sourced from backend events; use real-time transport only after the backend channel is implemented and tested.
+- Use secure role-based navigation, but enforce all permissions on the server for every protected operation.
+
+### 10.5 Milestones and release gates
+1. Audit the current prototype and record the actual implemented versus missing functionality.
+2. Establish the STS design tokens, reusable components and responsive navigation.
+3. Deliver the customer home and complete tested booking UI flow against documented API contracts.
+4. Deliver partner/driver and staff role experiences with server-enforced access.
+5. Deliver the Owner dashboard and configuration workflows with audit and rollback.
+6. Integrate persistent production backend, authentication/OTP, GPS, notifications and payment providers only after credentials, provider accounts and secure deployment are available.
+7. Run automated unit, API, authorization, integration and Android UI tests; verify signed release builds, privacy/security, monitoring, backup/restore and operational readiness before production launch.
+
+A successful debug APK or polished screen is not proof of a production-ready transport marketplace. Each milestone must be tested and reported separately, with incomplete integrations clearly identified.
