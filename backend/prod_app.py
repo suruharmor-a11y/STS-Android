@@ -114,6 +114,10 @@ class SupportIn(BaseModel):
     message: str = Field(min_length=5, max_length=2000)
 
 
+class UserRoleIn(BaseModel):
+    role: str = Field(pattern=r"^(customer|staff)$")
+
+
 class FareRuleIn(BaseModel):
     vehicle_category: str = Field(min_length=2, max_length=40)
     base_fare: Decimal = Field(ge=0, le=100000)
@@ -524,3 +528,28 @@ def owner_support_tickets(owner=Depends(require_owner), db: Session = Depends(ge
     return {"items": [{"ticket_id": str(x.id), "user_id": str(x.user_id),
                        "subject": x.subject, "message": x.message, "status": x.status}
                       for x in rows]}
+
+
+@app.get("/v1/owner/users")
+def owner_users(owner=Depends(require_owner), db: Session = Depends(get_db)):
+    rows = db.scalars(select(UserProfile).order_by(UserProfile.created_at.desc()).limit(500)).all()
+    return {"items": [{"user_id": str(x.id), "phone": x.phone, "display_name": x.display_name,
+                       "role": x.role, "active": x.active} for x in rows]}
+
+
+@app.post("/v1/owner/users/{user_id}/role")
+def owner_set_user_role(user_id: uuid.UUID, data: UserRoleIn,
+                        owner=Depends(require_owner), db: Session = Depends(get_db)):
+    if user_id == owner["id"]:
+        raise HTTPException(409, "Owner cannot change their own role")
+    profile = db.scalar(select(UserProfile).where(UserProfile.id == user_id).with_for_update())
+    if profile is None:
+        raise HTTPException(404, "User not found")
+    if profile.role in ("owner", "driver"):
+        raise HTTPException(409, "Privileged role changes require a separate verified provisioning process")
+    previous = profile.role
+    profile.role = data.role
+    audit(db, owner["id"], "user.role_changed", "user_profile", user_id,
+          {"from": previous, "to": data.role})
+    db.commit()
+    return {"user_id": str(user_id), "role": profile.role}
