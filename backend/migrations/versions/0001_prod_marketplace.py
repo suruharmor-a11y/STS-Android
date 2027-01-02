@@ -28,6 +28,8 @@ def upgrade():
         sa.Column("user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("user_profiles.id"), nullable=False),
         sa.Column("partner_type", sa.String(24), nullable=False),
         sa.Column("legal_name", sa.String(120), nullable=False),
+        sa.Column("vehicle_category", sa.String(40), nullable=False),
+        sa.Column("vehicle_registration", sa.String(30), nullable=False),
         sa.Column("status", sa.String(24), nullable=False, server_default="pending"),
         sa.Column("kyc_status", sa.String(24), nullable=False, server_default="not_submitted"),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
@@ -73,6 +75,7 @@ def upgrade():
         sa.Column("distance_m", sa.Integer(), nullable=False),
         sa.Column("fare_total", sa.Numeric(10, 2), nullable=False),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("consumed", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
     op.create_index("ix_fare_quotes_customer_id", "fare_quotes", ["customer_id"])
@@ -112,8 +115,20 @@ def upgrade():
     op.create_index("ix_audit_events_actor_id", "audit_events", ["actor_id"])
     op.create_index("ix_audit_events_created_at", "audit_events", ["created_at"])
 
+    op.create_table(
+        "driver_booking_declines",
+        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
+        sa.Column("driver_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("drivers.user_id"), nullable=False),
+        sa.Column("booking_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("bookings.id"), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.UniqueConstraint("driver_id", "booking_id", name="uq_driver_booking_decline"),
+    )
+    op.create_index("ix_driver_booking_declines_driver_id", "driver_booking_declines", ["driver_id"])
+    op.create_index("ix_driver_booking_declines_booking_id", "driver_booking_declines", ["booking_id"])
+
 
 def downgrade():
+    op.drop_table("driver_booking_declines")
     op.drop_table("audit_events")
     op.drop_table("bookings")
     op.drop_table("fare_quotes")
