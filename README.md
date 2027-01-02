@@ -1,43 +1,32 @@
-# STS — SATYANAAM TRANSPORT SERVICE
+# STS — Satyanaam Transport Service
 
-Premium mobility and logistics platform. This repository currently contains an Android WebView prototype, a FastAPI development API and a responsive web demonstration.
+This repository is the dedicated STS application source. The new customer website and Android application share the same frontend assets and production API contract.
 
-## Repository scope
-Only this repository is the source of truth for STS Android prototype work. Development changes are made on `work/enterprise-apk-release`; `main` remains untouched by this workstream.
+## New STS platform
 
-## Current verified capability
-- Android app packages the local web demonstration for offline launch.
-- The bundled experience contains Customer, Partner, Staff and Owner demonstration portals.
-- FastAPI development API remains SQLite-only; production API is a separate PostgreSQL/Supabase-authenticated entrypoint under `backend/prod_app.py`.
-- GitHub Actions validates Python syntax/tests and builds an Android debug APK artifact.
+- Customer website: `web/index.html`
+- Owner portal: `web/admin.html`
+- Shared design system and API client: `web/assets/`
+- Android WebView bundle: `android/app/src/main/assets/`
+- Production API: `backend/prod_app.py` (FastAPI + PostgreSQL + Supabase Auth)
+- Production migration and operations guide: `backend/migrations/` and `docs/PRODUCTION_BACKEND_RUNBOOK.md`
 
-## Production API work in progress
+The new web experience uses the navy / gold / white visual system from the approved screenshots and provides customer booking, OTP login, partner application, support tickets, owner booking review, partner application decisions, fare rules, user listing and audit history.
 
-A separate production-oriented API entrypoint now exists at `backend/prod_app.py` with SQLAlchemy/PostgreSQL models, an Alembic schema migration, Supabase Auth OTP proxy/JWKS verification, Owner AAL2 enforcement, server-side fare quotes, idempotent booking creation, partner application review, driver dispatch endpoints, support tickets and audit events. The Dockerfile and deployment runbook are in `backend/` and `docs/PRODUCTION_BACKEND_RUNBOOK.md`.
+## Important production limitations
 
-This is deployable source code, **not a deployed service**. There is no STS production database, configured SMS provider, Maps API key, hosting project/domain or live HTTPS API URL yet. The production readiness endpoint reports degraded until the required integrations are configured. No live booking should be accepted.
+This is source code and a testable build target, not a deployed live transport service. No STS production database, HTTPS API host/domain, SMS provider configuration, Google Routes key or production Owner identity/MFA setup is currently provisioned. The Owner APIs require Supabase MFA AAL2; the UI currently explains that gate and does not bypass it. KYC verification, driver provisioning, GPS/realtime dispatch, payment reconciliation and WhatsApp Business Cloud API setup remain gated by provider and operational setup.
 
-## Important: prototype, not production transport operation
-The APK is an installable **debug/test prototype**, not a production transport marketplace. Customer/partner/support flows now call the production API contract after an HTTPS URL and OTP session are configured, but no live API has been deployed. Staff/Owner demonstration surfaces remain incomplete. SQLite and static owner-token checks are development-only. Verified KYC, driver provisioning, GPS, payment, payout, realtime updates and production operations remain gated.
+Do not collect real customer information or accept live bookings until the production deployment and all safety/security checks are complete. UPI/QR/bank-transfer collection is intended to be manually reconciled by Owner; no payment gateway is required for the initial operating model.
 
-Do not collect real customer data, KYC documents or payments using this build; do not accept real transport bookings based on this prototype.
+## Build and validation
 
-## Local backend checks
-```bash
-pip install -r backend/requirements.txt
-python -m py_compile backend/main.py backend/test_main.py
-python -m unittest discover -s backend -p 'test_*.py' -v
-```
+- Android debug APK: GitHub Actions workflow `.github/workflows/android-apk.yml`
+- Web validation: `.github/workflows/sts-web-validation.yml`
+- Backend migration and security tests: existing production backend workflow checks.
 
-## Android debug APK
-GitHub Actions workflow: [Build STS Android APK](.github/workflows/android-apk.yml)
+The web app can be hosted as static files, with `web/` as the document root. Configure an approved HTTPS API Base URL in the customer login panel. Never put Supabase service-role keys, JWT signing secrets, database credentials or WhatsApp tokens in browser code.
 
-On a successful run, download the `STS-Android-debug` artifact from the workflow run's Artifacts section. This is an unsigned Android debug APK intended for testing and direct installation where Android permits it; it is not a Play Store-signed production release.
+## Repository safety
 
-## Delivery gates
-1. Audit and preserve existing code/assets.
-2. Establish design tokens and separate role-based experiences.
-3. Replace local-only demo actions with authenticated API contracts.
-4. Add proper managed identity, server-side authorization and persistent managed database.
-5. Add dispatch, fare, GPS, payments and notifications using approved providers.
-6. Complete security, privacy, accessibility, device and operational testing before real-world launch.
+Changes for the new platform are isolated on `work/sts-full-platform-v1`. The default `main` branch is not modified. No Emergent preview project is used as a dependency.
