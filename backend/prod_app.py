@@ -6,6 +6,9 @@ JWT signing and enforce CAPTCHA/provider rate limits in Supabase Auth.
 """
 import os
 import uuid
+import logging
+import json
+import time
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
@@ -22,6 +25,29 @@ from models import Base, AuditEvent, Booking, Driver, DriverBookingDecline, Fare
 from security import current_user, require_owner, require_roles
 
 app = FastAPI(title="STS Production Transport API", version="1.0.0")
+logger = logging.getLogger("sts.api")
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"),
+                    format="%(message)s")
+
+
+@app.middleware("http")
+async def request_logging(request: Request, call_next):
+    request_id = request.headers.get("x-request-id") or str(uuid.uuid4())
+    started = time.monotonic()
+    try:
+        response = await call_next(request)
+        status = response.status_code
+    except Exception:
+        status = 500
+        logger.exception(json.dumps({"event": "request.failed", "request_id": request_id,
+                                     "method": request.method, "path": request.url.path}))
+        raise
+    elapsed_ms = round((time.monotonic() - started) * 1000, 2)
+    logger.info(json.dumps({"event": "request.completed", "request_id": request_id,
+                            "method": request.method, "path": request.url.path,
+                            "status": status, "duration_ms": elapsed_ms}))
+    response.headers["X-Request-ID"] = request_id
+    return response
 allowed_origins = [x.strip() for x in os.getenv("STS_CORS_ORIGINS", "").split(",") if x.strip()]
 if allowed_origins:
     app.add_middleware(CORSMiddleware, allow_origins=allowed_origins,
