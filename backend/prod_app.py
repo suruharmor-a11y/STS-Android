@@ -502,6 +502,21 @@ def owner_activate_driver(application_id: uuid.UUID, owner=Depends(require_owner
     db.commit()
     return {"application_id": str(application.id), "driver_active": True, "role": "driver"}
 
+@app.get("/v1/owner/fare-rules")
+def list_fare_rules(owner=Depends(require_owner), db: Session = Depends(get_db)):
+    rules = db.scalars(select(FareRule).order_by(FareRule.vehicle_category)).all()
+    return {"items": [{
+        "vehicle_category": rule.vehicle_category,
+        "base_fare": str(rule.base_fare),
+        "per_km": str(rule.per_km),
+        "minimum_fare": str(rule.minimum_fare),
+        "waiting_per_minute": str(rule.waiting_per_minute),
+        "commission_percent": str(rule.commission_percent),
+        "enabled": rule.enabled,
+        "updated_at": rule.updated_at.isoformat() if rule.updated_at else None,
+    } for rule in rules]}
+
+
 @app.post("/v1/owner/fare-rules")
 def upsert_fare_rule(data: FareRuleIn, owner=Depends(require_owner), db: Session = Depends(get_db)):
     rule = db.scalar(select(FareRule).where(FareRule.vehicle_category == data.vehicle_category))
