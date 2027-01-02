@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from database import get_db, engine
-from models import Base, AuditEvent, Booking, Driver, DriverBookingDecline, FareQuote, FareRule, PartnerApplication, UserProfile
+from models import Base, AuditEvent, Booking, Driver, DriverBookingDecline, FareQuote, FareRule, PartnerApplication, SupportTicket, UserProfile
 from security import current_user, require_owner, require_roles
 
 app = FastAPI(title="STS Production Transport API", version="1.0.0")
@@ -81,6 +81,11 @@ class DriverStatusIn(BaseModel):
 
 class TripStatusIn(BaseModel):
     status: str = Field(pattern=r"^(arriving|started|completed)$")
+
+
+class SupportIn(BaseModel):
+    subject: str = Field(min_length=3, max_length=120)
+    message: str = Field(min_length=5, max_length=2000)
 
 
 class FareRuleIn(BaseModel):
@@ -465,3 +470,29 @@ def owner_audit_events(owner=Depends(require_owner), db: Session = Depends(get_d
                        "action": x.action, "entity_type": x.entity_type,
                        "entity_id": x.entity_id, "details": x.details,
                        "created_at": x.created_at.isoformat()} for x in rows]}
+
+
+@app.post("/v1/support", status_code=201)
+def create_support_ticket(data: SupportIn, user=Depends(current_user), db: Session = Depends(get_db)):
+    ticket = SupportTicket(user_id=user["id"], subject=data.subject, message=data.message)
+    db.add(ticket)
+    audit(db, user["id"], "support.ticket_created", "support_ticket", ticket.id)
+    db.commit()
+    return {"ticket_id": str(ticket.id), "status": ticket.status}
+
+
+@app.get("/v1/support/me")
+def my_support_tickets(user=Depends(current_user), db: Session = Depends(get_db)):
+    rows = db.scalars(select(SupportTicket).where(SupportTicket.user_id == user["id"])
+                      .order_by(SupportTicket.created_at.desc()).limit(100)).all()
+    return {"items": [{"ticket_id": str(x.id), "subject": x.subject,
+                       "status": x.status, "created_at": x.created_at.isoformat()}
+                      for x in rows]}
+
+
+@app.get("/v1/owner/support")
+def owner_support_tickets(owner=Depends(require_owner), db: Session = Depends(get_db)):
+    rows = db.scalars(select(SupportTicket).order_by(SupportTicket.created_at.desc()).limit(500)).all()
+    return {"items": [{"ticket_id": str(x.id), "user_id": str(x.user_id),
+                       "subject": x.subject, "message": x.message, "status": x.status}
+                      for x in rows]}
