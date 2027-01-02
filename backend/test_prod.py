@@ -62,10 +62,17 @@ class ProductionApiTests(unittest.TestCase):
         self.db.commit()
         with patch.object(prod_app, "route_distance_m", return_value=10000):
             response = self.client.post("/v1/fare-quotes", json={
-                "pickup": "Udaipur", "drop": "Salumbar", "vehicle_category": "pickup"})
+                "pickup": "Udaipur", "drop": "Salumbar", "vehicle_category": "pickup",
+                "cargo_type": "अनाज", "weight_kg": "450",
+                "pickup_latitude": 24.5854, "pickup_longitude": 73.7125})
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()["distance_m"], 10000)
         self.assertEqual(response.json()["fare_total"], "210.00")
+        quote = self.db.query(FareQuote).filter_by(id=uuid.UUID(response.json()["quote_id"])).one()
+        self.assertEqual(quote.cargo_type, "अनाज")
+        self.assertEqual(quote.weight_kg, Decimal("450"))
+        self.assertEqual(float(quote.pickup_latitude), 24.5854)
+        self.assertEqual(float(quote.pickup_longitude), 73.7125)
 
     def test_booking_idempotency_and_quote_replay_protection(self):
         quote = FareQuote(customer_id=self.customer_id, pickup="Udaipur",
