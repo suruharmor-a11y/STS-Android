@@ -28,7 +28,7 @@ class STSApiTests(unittest.TestCase):
         self.assertEqual(result["status"], "received")
         found = main.get_booking(result["booking_id"])
         self.assertEqual(found["booking_id"], result["booking_id"])
-        self.assertEqual(found["tracking_status"], "not_available") if "tracking_status" in found else None
+        self.assertEqual(found["status"], "received")
 
     def test_customer_history_filters_by_mobile_and_cancellation_checks_owner(self):
         created = main.create_booking(main.BookingIn(
