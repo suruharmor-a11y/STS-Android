@@ -58,8 +58,41 @@ const KEY='sts_demo_v2';let db=load();function load(){try{return JSON.parse(loca
 el('roles').onclick=e=>{let b=e.target.closest('[data-role]');if(!b)return;document.querySelectorAll('[data-role]').forEach(x=>x.className='btn ghost');b.className='btn active';['customer','partner','staff','owner'].forEach(x=>el(x).classList.toggle('hide',x!==b.dataset.role));render()};
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.pane').forEach(x=>x.classList.toggle('hide',x.id!==b.dataset.tab));if(b.dataset.tab==='mybook')render()});
 document.querySelectorAll('[data-owner-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-owner-tab]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.ownerpane').forEach(x=>x.classList.toggle('hide',x.id!==b.dataset.ownerTab))});
-el('bookingForm').onsubmit=e=>{e.preventDefault();let d=formdata(e.target);let b={id:uid('STS'),...d,status:'Received',at:new Date().toISOString()};db.bookings.unshift(b);log('नई बुकिंग '+b.id+' दर्ज');save();el('bookingResult').textContent='बुकिंग अनुरोध सेव हुआ। आपका डेमो Booking ID: '+b.id+' · स्थिति: Received';el('bookingResult').classList.remove('hide');e.target.reset()};
-el('partnerForm').onsubmit=e=>{e.preventDefault();let d=formdata(e.target),p={id:uid('APP'),...d,status:'Pending Owner Approval',active:false,at:new Date().toISOString()};db.partners.unshift(p);log('पार्टनर आवेदन '+p.id+' जमा');save();el('partnerResult').textContent='आवेदन सेव हुआ: '+p.id+' · Pending Owner Approval. Owner approval से पहले Partner ID सक्रिय नहीं है।';el('partnerResult').classList.remove('hide');e.target.reset()};
+async function apiRequest(path, options={}){
+  const base=(localStorage.getItem('sts_api_base')||'').trim().replace(/\\/$/,'');
+  if(!base) throw new Error('Backend URL configured नहीं है। अभी यह ऐप offline demo mode में है।');
+  const response=await fetch(base+path,{...options,headers:{'Content-Type':'application/json',...(options.headers||{})}});
+  let payload={};try{payload=await response.json()}catch(_){}
+  if(!response.ok) throw new Error(payload.detail||('API request failed ('+response.status+')'));
+  return payload;
+}
+function showApiError(id,error){
+  el(id).textContent='Backend समस्या: '+(error?.message||String(error));
+  el(id).classList.remove('hide');
+}
+el('bookingForm').onsubmit=async e=>{
+  e.preventDefault();const f=e.target;const d=formdata(f);
+  const btn=f.querySelector('button[type=submit],button:not([type])');if(btn){btn.disabled=true;btn.textContent='भेज रहे हैं…'}
+  try{
+    const [quote]=await Promise.all([apiRequest('/api/fare-quotes',{method:'POST',body:JSON.stringify({vehicle_type:d.vehicle,distance_km:Number(d.distance_km||1),waiting_minutes:0})})]);
+    const booking=await apiRequest('/api/bookings',{method:'POST',body:JSON.stringify({customer_name:d.name,mobile:d.mobile,pickup:d.pickup,drop:d.drop,vehicle_type:d.vehicle,distance_km:Number(d.distance_km||1)})});
+    el('bookingResult').textContent='Backend में अनुरोध दर्ज: '+booking.booking_id+' · स्थिति: '+booking.status+' · प्रारंभिक अनुमान: ₹'+quote.estimated_total+' (development estimate; final fare नहीं)';
+    el('bookingResult').classList.remove('hide');f.reset();
+    const stored=JSON.parse(localStorage.getItem('sts_server_booking_refs')||'[]');stored.unshift({id:booking.booking_id,mobile:d.mobile});localStorage.setItem('sts_server_booking_refs',JSON.stringify(stored.slice(0,30)));
+  }catch(error){showApiError('bookingResult',error)}
+  finally{if(btn){btn.disabled=false;btn.textContent='बुकिंग अनुरोध भेजें'}}
+};
+el('partnerForm').onsubmit=async e=>{
+  e.preventDefault();const f=e.target,d=formdata(f);
+  const btn=f.querySelector('button[type=submit],button:not([type])');if(btn){btn.disabled=true;btn.textContent='जमा हो रहा है…'}
+  try{
+    const p=await apiRequest('/api/partner-applications',{method:'POST',body:JSON.stringify({name:d.name,mobile:d.mobile,partner_type:d.type})});
+    el('partnerResult').textContent='Backend में आवेदन दर्ज: '+p.application_id+' · '+p.status+' · Owner approval से पहले Partner inactive रहेगा।';
+    el('partnerResult').classList.remove('hide');f.reset();
+    const refs=JSON.parse(localStorage.getItem('sts_partner_application_refs')||'[]');refs.unshift({id:p.application_id,mobile:d.mobile});localStorage.setItem('sts_partner_application_refs',JSON.stringify(refs.slice(0,30)));
+  }catch(error){showApiError('partnerResult',error)}
+  finally{if(btn){btn.disabled=false;btn.textContent='आवेदन जमा करें'}}
+};
 el('supportForm').onsubmit=e=>{e.preventDefault();let s={id:uid('SUP'),...formdata(e.target),at:new Date().toISOString()};db.support.unshift(s);log('सहायता अनुरोध '+s.id+' दर्ज');save();el('supportResult').textContent='डेमो सहायता अनुरोध: '+s.id;e.target.reset();el('supportResult').classList.remove('hide')};
 el('taskForm').onsubmit=e=>{e.preventDefault();let t={id:uid('TASK'),...formdata(e.target),status:'In progress',at:new Date().toISOString()};db.tasks.unshift(t);log('Staff task update '+t.id);save();el('taskResult').textContent='कार्य अपडेट स्थानीय डेमो में सेव हुआ: '+t.id;e.target.reset();el('taskResult').classList.remove('hide')};
 el('serviceForm').onsubmit=e=>{e.preventDefault();let n=formdata(e.target).service.trim();db.services.push(n);log('डेमो सेवा जोड़ी: '+n);save();e.target.reset()};
