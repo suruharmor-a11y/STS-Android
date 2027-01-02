@@ -301,9 +301,14 @@ def booking_detail(booking_id: uuid.UUID, user=Depends(current_user), db: Sessio
         raise HTTPException(404, "Booking not found")
     if user["profile"].role not in ("customer", "driver", "staff", "owner"):
         raise HTTPException(403, "Booking access denied")
+    driver = db.get(Driver, b.driver_id) if b.driver_id else None
+    location_fresh = bool(driver and driver.latitude is not None and driver.longitude is not None
+                          and driver.location_updated_at and driver.location_updated_at >= utcnow() - timedelta(minutes=3))
     return {"booking_id": str(b.id), "status": b.status, "pickup": b.pickup,
             "drop": b.drop_location, "vehicle_category": b.vehicle_category,
-            "fare_total": str(b.fare_total)}
+            "fare_total": str(b.fare_total),
+            "driver_location": ({"latitude": float(driver.latitude), "longitude": float(driver.longitude),
+                                 "updated_at": driver.location_updated_at.isoformat()} if location_fresh else None)}
 
 
 @app.post("/v1/partner/applications", status_code=201)
