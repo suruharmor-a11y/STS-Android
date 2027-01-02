@@ -64,4 +64,32 @@ el('supportForm').onsubmit=e=>{e.preventDefault();let s={id:uid('SUP'),...formda
 el('taskForm').onsubmit=e=>{e.preventDefault();let t={id:uid('TASK'),...formdata(e.target),status:'In progress',at:new Date().toISOString()};db.tasks.unshift(t);log('Staff task update '+t.id);save();el('taskResult').textContent='कार्य अपडेट स्थानीय डेमो में सेव हुआ: '+t.id;e.target.reset();el('taskResult').classList.remove('hide')};
 el('serviceForm').onsubmit=e=>{e.preventDefault();let n=formdata(e.target).service.trim();db.services.push(n);log('डेमो सेवा जोड़ी: '+n);save();e.target.reset()};
 function render(){el('bookingList').innerHTML=db.bookings.length?db.bookings.map(b=>'<div class="item"><b>'+esc(b.id)+'</b> <span class="pill">'+esc(b.status)+'</span><div>'+esc(b.pickup)+' → '+esc(b.drop)+'</div><div class="muted">'+esc(b.date)+' · '+esc(b.vehicle)+'</div></div>').join(''):'अभी कोई बुकिंग नहीं।';el('partnerList').innerHTML=db.partners.length?db.partners.map(p=>'<div class="item"><b>'+esc(p.id)+'</b> <span class="pill '+(p.active?'ok':'')+'">'+esc(p.status)+'</span><div>'+esc(p.name)+' · '+esc(p.type)+'</div></div>').join(''):'अभी कोई आवेदन नहीं।';el('countBookings').textContent=db.bookings.length;el('countPartners').textContent=db.partners.length;el('countSupport').textContent=db.support.length;el('approvalList').innerHTML=db.partners.length?db.partners.map(p=>'<div class="item"><b>'+esc(p.name)+'</b> · '+esc(p.type)+' · '+esc(p.mobile)+'<div class="muted">'+esc(p.id)+' · '+esc(p.area)+'</div><p><span class="pill '+(p.active?'ok':'')+'">'+esc(p.status)+'</span></p>'+(p.active?'': '<button class="btn" onclick="decide(\''+p.id+'\',true)">Approve</button> <button class="btn ghost" onclick="decide(\''+p.id+'\',false)">Reject</button>')+'</div>').join(''):'कोई आवेदन नहीं।';el('taskList').innerHTML=db.tasks.map(t=>'<div class="item">'+esc(t.staff)+' · '+esc(t.task)+' <span class="pill">'+esc(t.status)+'</span></div>').join('')||'कोई कार्य नहीं।';el('ownerTaskList').innerHTML=el('taskList').innerHTML;el('serviceList').innerHTML=db.services.map((s,i)=>'<div class="item">'+esc(s)+' <button class="btn ghost" onclick="removeService('+i+')">हटाएँ</button></div>').join('');el('auditList').innerHTML=db.audit.map(a=>'<div class="item">'+esc(a.msg)+'<div class="muted">'+esc(a.at)+'</div></div>').join('')||'कोई गतिविधि नहीं।'}function decide(id,yes){let p=db.partners.find(x=>x.id===id);if(!p)return;if(!confirm((yes?'Approve':'Reject')+' '+p.name+'?'))return;p.status=yes?'Approved':'Rejected';p.active=!!yes;log('Owner demo decision '+p.id+': '+p.status);save()}function removeService(i){if(!confirm('इस डेमो सूची से सेवा हटाएँ?'))return;log('डेमो सेवा हटाई: '+db.services[i]);db.services.splice(i,1);save()}function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}render();
-</script></body></html>
+</script>
+<style>
+/* STS marketplace finishing layer */
+:root{color-scheme:light}
+body{background:#f5f7fa}
+header{box-shadow:0 8px 28px #071b3524}
+.brand{font-size:16px}
+.wrap{max-width:1120px}
+.hero{border:1px solid #294a68}
+.fleet-card,.route-card,.card{transition:transform .18s ease,box-shadow .18s ease}
+.fleet-card:focus-within,.route-card:focus-within,.card:focus-within{box-shadow:0 10px 28px #071b3520}
+button,input,select,textarea{font-family:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #d4ad59;outline-offset:2px}
+button{min-height:42px}
+input,select,textarea{min-height:44px}
+.section-head{margin-top:26px}
+@media(min-width:900px){.wrap{padding:0 22px}.hero{min-height:280px}.fleet-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+</style>
+<script>
+/* Honest build mode: the current embedded data store is local demo storage. */
+(function(){
+  const banner=document.querySelector('header .pill');
+  if(banner){banner.textContent='DEMO · OFFLINE';banner.setAttribute('aria-label','Offline demonstration build');}
+  document.title='STS | SATYANAAM TRANSPORT SERVICE';
+})();
+</script>
+
+</body></html>
