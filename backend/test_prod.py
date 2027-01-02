@@ -102,6 +102,26 @@ class ProductionApiTests(unittest.TestCase):
         response = self.client.get("/v1/owner/bookings")
         self.assertEqual(response.status_code, 403)
 
+    def test_customer_can_create_private_support_ticket(self):
+        response = self.client.post("/v1/support", json={
+            "subject": "Booking help", "message": "Please contact me about this trip"})
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()["status"], "open")
+        history = self.client.get("/v1/support/me")
+        self.assertEqual(history.status_code, 200)
+        self.assertEqual(history.json()["items"][0]["ticket_id"], response.json()["ticket_id"])
+
+    def test_owner_requires_configured_identity_and_aal2(self):
+        owner_user = {"id": self.owner_id, "profile": self.owner_profile,
+                      "claims": {"aal": "aal1"}}
+        with patch.dict(os.environ, {"STS_OWNER_USER_ID": str(self.owner_id)}):
+            with self.assertRaises(Exception):
+                prod_app.owner_bookings(owner=prod_app.require_owner.__defaults__[0] if False else owner_user,
+                                        db=self.db)
+        owner_user["claims"]["aal"] = "aal2"
+        with patch.dict(os.environ, {"STS_OWNER_USER_ID": str(self.owner_id)}):
+            self.assertEqual(prod_app.owner_bookings(owner=owner_user, db=self.db), {"items": []})
+
     def test_driver_must_be_approved_and_online_to_dispatch(self):
         self.user = {"id": self.driver_id, "profile": self.driver_profile, "claims": {"aal": "aal1"}}
         self.db.add(Driver(user_id=self.driver_id, vehicle_category="Car",
