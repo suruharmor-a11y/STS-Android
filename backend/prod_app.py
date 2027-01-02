@@ -16,7 +16,7 @@ import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -136,14 +136,17 @@ def live():
 def ready(db: Session = Depends(get_db)):
     try:
         db.execute(select(1))
+        revision = db.execute(text("SELECT version_num FROM alembic_version")).scalar_one_or_none()
     except Exception:
-        raise HTTPException(503, "Database unavailable")
+        raise HTTPException(503, "Database unavailable or migrations not applied")
+    schema_ready = revision == "0001_prod_marketplace"
     identity_ready = bool(os.getenv("SUPABASE_URL") and os.getenv("SUPABASE_PUBLISHABLE_KEY"))
     maps_ready = bool(os.getenv("STS_MAPS_API_KEY"))
     owner_ready = bool(os.getenv("STS_OWNER_USER_ID"))
-    configured = identity_ready and maps_ready and owner_ready and engine.dialect.name == "postgresql"
+    configured = schema_ready and identity_ready and maps_ready and owner_ready and engine.dialect.name == "postgresql"
     return {"status": "ready" if configured else "degraded",
-            "database": engine.dialect.name, "identity_provider_configured": identity_ready,
+            "database": engine.dialect.name, "schema_migration": revision,
+            "identity_provider_configured": identity_ready,
             "maps_provider_configured": maps_ready,
             "owner_identity_configured": owner_ready}
 
@@ -234,8 +237,14 @@ def create_booking(data: BookingIn, user=Depends(require_roles("customer")),
         return {"booking_id": str(existing.id), "status": existing.status, "duplicate": True}
     quote = db.scalar(select(FareQuote).where(FareQuote.id == data.quote_id,
                                              FareQuote.customer_id == user["id"]).with_for_update())
-    if quote is None or quote.expires_at <= utcnow() or quote.consumed:
-        raise HTTPException(409, "Fare quote is missing, expired, already used or not owned by this account")
+    if quote is None or quote.expires_at <= utcnow():
+        raise HTTPException(409, "Fare quote is missing, expired or not owned by this account")
+    if quote.consumed:
+        existing = db.scalar(select(Booking).where(Booking.customer_id == user["id"],
+                                                   Booking.idempotency_key == data.idempotency_key))
+        if existing:
+            return {"booking_id": str(existing.id), "status": existing.status, "duplicate": True}
+        raise HTTPException(409, "Fare quote has already been used")
     quote.consumed = True
     booking = Booking(customer_id=user["id"], quote_id=quote.id,
                       idempotency_key=data.idempotency_key, status="requested",
@@ -323,6 +332,11 @@ def driver_availability(data: DriverStatusIn, user=Depends(require_roles("driver
     driver = db.get(Driver, user["id"])
     if driver is None or not driver.approved:
         raise HTTPException(403, "Driver is not approved")
+    if not data.online:
+        active_trip = db.scalar(select(Booking.id).where(
+            Booking.driver_id == user["id"], Booking.status.in_(["accepted", "arriving", "started"])).limit(1))
+        if active_trip is not None:
+            raise HTTPException(409, "Complete the active trip before going offline")
     driver.online = data.online
     driver.updated_at = utcnow()
     db.commit()
@@ -332,8 +346,8 @@ def driver_availability(data: DriverStatusIn, user=Depends(require_roles("driver
 @app.get("/v1/driver/dispatch")
 def driver_dispatch(user=Depends(require_roles("driver")), db: Session = Depends(get_db)):
     driver = db.get(Driver, user["id"])
-    if driver is None or not driver.approved or not driver.online:
-        raise HTTPException(403, "Approved online driver session required")
+    if driver is None or not driver.approved or not driver.online or not driver.available:
+        raise HTTPException(403, "Approved available online driver session required")
     declined = select(DriverBookingDecline.booking_id).where(DriverBookingDecline.driver_id == user["id"])
     rows = db.scalars(select(Booking).where(Booking.status == "requested",
                                             Booking.vehicle_category == driver.vehicle_category,
