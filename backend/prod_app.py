@@ -124,6 +124,10 @@ class SupportIn(BaseModel):
     message: str = Field(min_length=5, max_length=2000)
 
 
+class PartnerKycIn(BaseModel):
+    kyc_status: str = Field(pattern=r"^(verified|rejected)$")
+
+
 class UserRoleIn(BaseModel):
     role: str = Field(pattern=r"^(customer|staff)$")
 
@@ -463,6 +467,36 @@ def owner_partner_decision(application_id: uuid.UUID, approved: bool,
     return {"application_id": str(application.id), "status": application.status,
             "partner_active": False, "note": "Driver activation requires a separate verified KYC and vehicle provisioning step."}
 
+
+@app.post("/v1/owner/partners/{application_id}/kyc")
+def owner_partner_kyc(application_id: uuid.UUID, data: PartnerKycIn, owner=Depends(require_owner), db: Session = Depends(get_db)):
+    application = db.scalar(select(PartnerApplication).where(PartnerApplication.id == application_id).with_for_update())
+    if application is None or application.status != "approved":
+        raise HTTPException(404, "Approved partner application not found")
+    application.kyc_status = data.kyc_status
+    audit(db, owner["id"], "partner.kyc_reviewed", "partner_application", application.id, {"kyc_status": data.kyc_status})
+    db.commit()
+    return {"application_id": str(application.id), "kyc_status": application.kyc_status}
+
+
+@app.post("/v1/owner/partners/{application_id}/activate-driver")
+def owner_activate_driver(application_id: uuid.UUID, owner=Depends(require_owner), db: Session = Depends(get_db)):
+    application = db.scalar(select(PartnerApplication).where(PartnerApplication.id == application_id).with_for_update())
+    if application is None or application.status != "approved" or application.kyc_status != "verified":
+        raise HTTPException(409, "Partner approval and verified KYC are required before activation")
+    existing = db.get(Driver, application.user_id)
+    if existing:
+        raise HTTPException(409, "Driver account is already provisioned")
+    driver = Driver(user_id=application.user_id, vehicle_category=application.vehicle_category,
+                    vehicle_registration=application.vehicle_registration, approved=True, online=False, available=True)
+    profile = db.get(UserProfile, application.user_id)
+    if profile is None or not profile.active:
+        raise HTTPException(409, "Active user profile is required")
+    profile.role = "driver"
+    db.add(driver)
+    audit(db, owner["id"], "partner.driver_activated", "partner_application", application.id)
+    db.commit()
+    return {"application_id": str(application.id), "driver_active": True, "role": "driver"}
 
 @app.post("/v1/owner/fare-rules")
 def upsert_fare_rule(data: FareRuleIn, owner=Depends(require_owner), db: Session = Depends(get_db)):
