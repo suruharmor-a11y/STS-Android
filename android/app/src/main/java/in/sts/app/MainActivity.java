@@ -4,64 +4,64 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
-import android.webkit.WebViewClient;
 import android.graphics.Color;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import androidx.webkit.WebViewAssetLoader;
+import androidx.webkit.WebViewClientCompat;
 
-/**
- * STS offline-first WebView host.
- *
- * The bundled portal is a demonstration shell until a production HTTPS API,
- * identity provider and server-enforced role authorization are configured.
- * No privileged credentials or API secrets are embedded in this client.
- */
+/** Secure WebView host using an HTTPS app-assets origin for API CORS. */
 public class MainActivity extends Activity {
     private WebView web;
+    private WebViewAssetLoader assetLoader;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         configureSystemBars();
-
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(7, 27, 53));
-
         web = new WebView(this);
         web.setBackgroundColor(Color.WHITE);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
-
         WebSettings settings = web.getSettings();
-        settings.setJavaScriptEnabled(true); // required by the bundled demo UI
+        settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(false);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
+        settings.setAllowFileAccessFromFileURLs(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setSupportMultipleWindows(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setMediaPlaybackRequiresUserGesture(true);
 
+        assetLoader = new WebViewAssetLoader.Builder()
+                .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                .build();
         web.setWebChromeClient(new WebChromeClient());
-        web.setWebViewClient(new WebViewClient() {
+        web.setWebViewClient(new WebViewClientCompat() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return assetLoader.shouldInterceptRequest(request.getUrl());
+            }
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                // Keep navigation inside the self-contained bundled app only.
-                // External destinations must be opened explicitly in a future,
-                // reviewed native integration rather than silently loaded here.
-                return ! "file".equalsIgnoreCase(request.getUrl().getScheme());
+                String host = request.getUrl().getHost();
+                return !"https".equalsIgnoreCase(request.getUrl().getScheme())
+                        || !"appassets.androidplatform.net".equalsIgnoreCase(host);
             }
         });
-
         root.addView(web, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT));
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
-        web.loadUrl("file:///android_asset/index.html");
+        web.loadUrl("https://appassets.androidplatform.net/assets/index.html");
     }
 
     private void configureSystemBars() {
@@ -73,11 +73,8 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (web != null && web.canGoBack()) {
-            web.goBack();
-        } else {
-            super.onBackPressed();
-        }
+        if (web != null && web.canGoBack()) web.goBack();
+        else super.onBackPressed();
     }
 
     @Override
