@@ -38,6 +38,7 @@ The API refuses production startup when the database URL is not PostgreSQL or do
 5. Enable TOTP MFA for the Owner account. Owner routes reject AAL1 tokens and require AAL2.
 6. Provision the Owner Auth user through a verified process, then set that exact UUID as `STS_OWNER_USER_ID`. Never allow signup metadata to grant privileged roles.
 7. Configure a private KYC Storage bucket and access rules before accepting documents. KYC upload/download endpoints are not yet implemented.
+8. The Android bundle currently supports first-factor phone OTP only. It does not yet implement the TOTP enrollment/challenge UI needed to obtain an AAL2 Owner session; Owner API endpoints remain blocked from this APK until that UI or a separately verified AAL2 session flow is added.
 
 Supabase Auth phone OTP setup and country-specific SMS requirements:
 https://supabase.com/docs/guides/auth/phone-login
@@ -87,7 +88,7 @@ The backend includes `backend/Dockerfile`. Build and run it with the deployment 
 - No SMS provider account, sender ID/template/TRAi DLT setup, CAPTCHA policy or Auth provider configuration has been supplied.
 - No Google Routes API key has been supplied.
 - No hosting project/domain has been selected or linked; the available Vercel team currently has no STS project linked.
-- Partner KYC secure upload/review, vehicle provisioning, staff invitation/permissions, realtime push/WebSocket updates, GPS tracking, payments, commissions/payouts and operational alerting remain incomplete.
+- Partner KYC secure upload/review, vehicle provisioning, staff granular permissions, Android Owner TOTP enrollment/challenge UI, realtime push/WebSocket updates, GPS tracking, payments, commissions/payouts and operational alerting remain incomplete.
 - Driver records are not activated merely by approving an application; KYC and vehicle verification must be completed first.
 - No physical handset E2E test has been performed.
 
