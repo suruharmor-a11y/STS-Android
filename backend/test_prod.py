@@ -56,20 +56,20 @@ class ProductionApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
 
     def test_fare_quote_uses_server_route_and_database_tariff(self):
-        self.db.add(FareRule(vehicle_category="Car", base_fare=Decimal("80"),
+        self.db.add(FareRule(vehicle_category="pickup", base_fare=Decimal("80"),
                              per_km=Decimal("13"), minimum_fare=Decimal("100"),
                              waiting_per_minute=Decimal("0"), commission_percent=Decimal("10")))
         self.db.commit()
         with patch.object(prod_app, "route_distance_m", return_value=10000):
             response = self.client.post("/v1/fare-quotes", json={
-                "pickup": "Udaipur", "drop": "Salumbar", "vehicle_category": "Car"})
+                "pickup": "Udaipur", "drop": "Salumbar", "vehicle_category": "pickup"})
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()["distance_m"], 10000)
         self.assertEqual(response.json()["fare_total"], "210.00")
 
     def test_booking_idempotency_and_quote_replay_protection(self):
         quote = FareQuote(customer_id=self.customer_id, pickup="Udaipur",
-                          drop_location="Salumbar", vehicle_category="Car",
+                          drop_location="Salumbar", vehicle_category="pickup",
                           distance_m=10000, fare_total=Decimal("210"),
                           expires_at=prod_app.utcnow() + prod_app.timedelta(minutes=5))
         self.db.add(quote)
@@ -86,13 +86,13 @@ class ProductionApiTests(unittest.TestCase):
 
     def test_customer_cannot_read_another_customers_booking(self):
         quote = FareQuote(customer_id=self.other_id, pickup="A", drop_location="B",
-                          vehicle_category="Car", distance_m=1000, fare_total=Decimal("100"),
+                          vehicle_category="pickup", distance_m=1000, fare_total=Decimal("100"),
                           expires_at=prod_app.utcnow() + prod_app.timedelta(minutes=5))
         self.db.add(quote)
         self.db.flush()
         booking = Booking(customer_id=self.other_id, quote_id=quote.id,
                           idempotency_key="other-customer-key-001", status="requested",
-                          pickup="A", drop_location="B", vehicle_category="Car",
+                          pickup="A", drop_location="B", vehicle_category="pickup",
                           distance_m=1000, fare_total=Decimal("100"))
         self.db.add(booking)
         self.db.commit()
@@ -134,7 +134,7 @@ class ProductionApiTests(unittest.TestCase):
 
     def test_driver_must_be_approved_and_online_to_dispatch(self):
         self.user = {"id": self.driver_id, "profile": self.driver_profile, "claims": {"aal": "aal1"}}
-        self.db.add(Driver(user_id=self.driver_id, vehicle_category="Car",
+        self.db.add(Driver(user_id=self.driver_id, vehicle_category="pickup",
                            vehicle_registration="RJ27AB1234", approved=False,
                            online=True, available=True))
         self.db.commit()
