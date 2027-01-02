@@ -116,6 +116,18 @@ def upgrade():
     op.create_index("ix_audit_events_created_at", "audit_events", ["created_at"])
 
     op.create_table(
+        "support_tickets",
+        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
+        sa.Column("user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("user_profiles.id"), nullable=False),
+        sa.Column("subject", sa.String(120), nullable=False),
+        sa.Column("message", sa.Text(), nullable=False),
+        sa.Column("status", sa.String(24), nullable=False, server_default="open"),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+    )
+    op.create_index("ix_support_tickets_user_id", "support_tickets", ["user_id"])
+    op.create_index("ix_support_tickets_status", "support_tickets", ["status"])
+
+    op.create_table(
         "driver_booking_declines",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
         sa.Column("driver_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("drivers.user_id"), nullable=False),
@@ -126,9 +138,14 @@ def upgrade():
     op.create_index("ix_driver_booking_declines_driver_id", "driver_booking_declines", ["driver_id"])
     op.create_index("ix_driver_booking_declines_booking_id", "driver_booking_declines", ["booking_id"])
 
+    for table in ("user_profiles", "partner_applications", "drivers", "fare_rules", "fare_quotes", "bookings", "audit_events", "driver_booking_declines", "support_tickets"):
+        op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
+        op.execute(f"REVOKE ALL ON TABLE {table} FROM anon, authenticated")
+
 
 def downgrade():
     op.drop_table("driver_booking_declines")
+    op.drop_table("support_tickets")
     op.drop_table("audit_events")
     op.drop_table("bookings")
     op.drop_table("fare_quotes")
