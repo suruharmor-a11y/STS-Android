@@ -3,7 +3,6 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - main
       - work/enterprise-apk-release
     paths:
       - 'android/**'
@@ -11,8 +10,6 @@ on:
       - '.github/workflows/android-apk.yml'
       - 'docs/**'
       - 'README.md'
-      - 'android/app/src/main/java/**'
-      - 'android/app/src/main/AndroidManifest.xml'
 
 permissions:
   contents: read
@@ -23,8 +20,25 @@ concurrency:
 
 jobs:
   build:
-    name: Backend checks and Android debug APK
+    name: PostgreSQL API checks and Android debug APK
     runs-on: ubuntu-latest
+    env:
+      STS_ENVIRONMENT: test
+      DATABASE_URL: postgresql+psycopg://sts:sts_test_password@localhost:5432/sts_test
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: sts
+          POSTGRES_PASSWORD: sts_test_password
+          POSTGRES_DB: sts_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sts -d sts_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -36,43 +50,24 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
 
-      - name: Validate backend syntax and tests
+      - name: Install backend dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt
-          pip install httpx
-          python -m py_compile backend/main.py backend/test_main.py
-          python -m unittest discover -s backend -p 'test_*.py' -v
-          cd backend
-          python - <<'PY'
-          import os, tempfile
-          from fastapi.testclient import TestClient
-          import main
-          temp = tempfile.TemporaryDirectory()
-          main.DB = os.path.join(temp.name, 'api.sqlite3')
-          client = TestClient(main.app)
-          assert client.get('/health').status_code == 200
-          quote = client.post('/api/fare-quotes', json={'vehicle_type':'Car','distance_km':10,'waiting_minutes':5})
-          assert quote.status_code == 200 and quote.json()['estimated_total'] == 217.5
-          booking = client.post('/api/bookings', json={'customer_name':'Test User','mobile':'9876543210','pickup':'Udaipur','drop':'Salumbar','vehicle_type':'Car','distance_km':10})
-          assert booking.status_code == 201
-          bid = booking.json()['booking_id']
-          assert client.get('/api/bookings/'+bid).status_code == 200
-          partner = client.post('/api/partner-applications', json={'name':'Demo Driver','mobile':'9876543210','partner_type':'driver'})
-          assert partner.status_code == 201 and partner.json()['partner_active'] is False
-          aid = partner.json()['application_id']
-          assert client.get('/api/partner-applications/'+aid, params={'mobile':'9876543210'}).status_code == 200
-          cancelled = client.post('/api/bookings/'+bid+'/cancel', params={'mobile':'9876543210'})
-          assert cancelled.status_code == 200 and cancelled.json()['status'] == 'cancelled'
-          print('STS API integration smoke tests: PASS')
-          temp.cleanup()
-          PY
-          cd ..
-          cd backend
-          python -c "from fastapi.testclient import TestClient; import tempfile, os, main; d=tempfile.TemporaryDirectory(); main.DB=os.path.join(d.name, 'api.sqlite3'); c=TestClient(main.app); assert c.get('/health').status_code == 200; q=c.post('/api/fare-quotes', json={'vehicle_type':'Car','distance_km':10,'waiting_minutes':5}); assert q.status_code == 200 and q.json()['estimated_total'] == 217.5; b=c.post('/api/bookings', json={'customer_name':'Test User','mobile':'9876543210','pickup':'Udaipur','drop':'Salumbar','vehicle_type':'Car','distance_km':10}); assert b.status_code == 201; assert c.get('/api/bookings/'+b.json()['booking_id']).status_code == 200; p=c.post('/api/partner-applications', json={'name':'Demo Driver','mobile':'9876543210','partner_type':'driver'}); assert p.status_code == 201 and p.json()['partner_active'] is False; assert c.get('/api/partner-applications/'+p.json()['application_id'], params={'mobile':'9876543210'}).status_code == 200; assert c.post('/api/bookings/'+b.json()['booking_id']+'/cancel', params={'mobile':'9876543210'}).json()['status'] == 'cancelled'; print('STS API integration smoke tests: PASS'); d.cleanup()"
-          cd ..
-          cd backend
-          python -c "from main import app; print('STS API routes:', len(app.routes))"
+
+      - name: Validate Python syntax and legacy development API tests
+        run: |
+          python -m py_compile backend/main.py backend/test_main.py backend/prod_app.py backend/models.py backend/database.py backend/security.py backend/test_prod.py
+          python -m unittest discover -s backend -p 'test_main.py' -v
+
+      - name: Apply production PostgreSQL migrations
+        working-directory: backend
+        run: alembic upgrade head
+
+      - name: Run PostgreSQL production API and security tests
+        run: |
+          python -m unittest discover -s backend -p 'test_prod.py' -v
+          python -c "import sys; sys.path.insert(0, 'backend'); import prod_app; print('Production API routes:', len(prod_app.app.routes))"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -95,7 +90,7 @@ jobs:
         working-directory: android
         run: gradle --no-daemon --stacktrace assembleDebug
 
-      - name: Verify APK file and package metadata
+      - name: Verify APK file, package metadata and SHA-256
         run: |
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
