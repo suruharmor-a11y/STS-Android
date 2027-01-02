@@ -29,6 +29,8 @@ class PartnerApplication(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("user_profiles.id"), index=True)
     partner_type: Mapped[str] = mapped_column(String(24))
     legal_name: Mapped[str] = mapped_column(String(120))
+    vehicle_category: Mapped[str] = mapped_column(String(40))
+    vehicle_registration: Mapped[str] = mapped_column(String(30))
     status: Mapped[str] = mapped_column(String(24), default="pending", index=True)
     kyc_status: Mapped[str] = mapped_column(String(24), default="not_submitted")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -70,6 +72,7 @@ class FareQuote(Base):
     distance_m: Mapped[int] = mapped_column(Integer)
     fare_total: Mapped[float] = mapped_column(Numeric(10, 2))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    consumed: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -100,3 +103,11 @@ class AuditEvent(Base):
     entity_id: Mapped[str] = mapped_column(String(80))
     details: Mapped[dict] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+class DriverBookingDecline(Base):
+    __tablename__ = "driver_booking_declines"
+    __table_args__ = (UniqueConstraint("driver_id", "booking_id", name="uq_driver_booking_decline"),)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    driver_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("drivers.user_id"), index=True)
+    booking_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("bookings.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
