@@ -87,7 +87,8 @@ async function apiRequest(path, options={}){
 el('otpRequestForm').onsubmit=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('button');b.disabled=true;b.textContent='Sending…';try{const phone=new FormData(f).get('phone');await apiRequest('/v1/auth/otp/request',{method:'POST',body:JSON.stringify({phone})});el('authResult').textContent='OTP request submitted. Check SMS; codes are rate-limited and expire per provider settings.'}catch(err){showApiError('authResult',err)}finally{b.disabled=false;b.textContent='Send OTP'}};
 el('otpVerifyForm').onsubmit=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('button');b.disabled=true;b.textContent='Verifying…';try{const phone=new FormData(el('otpRequestForm')).get('phone'),token=new FormData(f).get('token');const session=await apiRequest('/v1/auth/otp/verify',{method:'POST',body:JSON.stringify({phone,token})});if(!session.access_token)throw new Error('Identity provider did not return an access token');stsAccessToken=session.access_token;const me=await apiRequest('/v1/me');el('authResult').textContent='Signed in · '+me.phone+' · role: '+me.role+' · token kept in memory for this app session.';f.reset()}catch(err){showApiError('authResult',err)}finally{b.disabled=false;b.textContent='Verify & Login'}};
 
-function newIdempotencyKey(){if(crypto.randomUUID)return crypto.randomUUID();return Array.from(crypto.getRandomValues(new Uint8Array(16))).map(x=>x.toString(16).padStart(2,'0')).join('')}\nfunction showApiError(id,error){
+function newIdempotencyKey(){if(crypto.randomUUID)return crypto.randomUUID();return Array.from(crypto.getRandomValues(new Uint8Array(16))).map(x=>x.toString(16).padStart(2,'0')).join('')}
+function showApiError(id,error){
   el(id).textContent='Backend समस्या: '+(error?.message||String(error));
   el(id).classList.remove('hide');
 }
