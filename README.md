@@ -8,11 +8,17 @@ Only this repository is the source of truth for STS Android prototype work. Deve
 ## Current verified capability
 - Android app packages the local web demonstration for offline launch.
 - The bundled experience contains Customer, Partner, Staff and Owner demonstration portals.
-- FastAPI development API supports booking request creation/look-up, partner applications, Owner decisions, service catalogue and support tickets using SQLite.
+- FastAPI development API remains SQLite-only; production API is a separate PostgreSQL/Supabase-authenticated entrypoint under `backend/prod_app.py`.
 - GitHub Actions validates Python syntax/tests and builds an Android debug APK artifact.
 
+## Production API work in progress
+
+A separate production-oriented API entrypoint now exists at `backend/prod_app.py` with SQLAlchemy/PostgreSQL models, an Alembic schema migration, Supabase Auth OTP proxy/JWKS verification, Owner AAL2 enforcement, server-side fare quotes, idempotent booking creation, partner application review, driver dispatch endpoints, support tickets and audit events. The Dockerfile and deployment runbook are in `backend/` and `docs/PRODUCTION_BACKEND_RUNBOOK.md`.
+
+This is deployable source code, **not a deployed service**. There is no STS production database, configured SMS provider, Maps API key, hosting project/domain or live HTTPS API URL yet. The production readiness endpoint reports degraded until the required integrations are configured. No live booking should be accepted.
+
 ## Important: prototype, not production transport operation
-The APK is an installable **debug/test prototype**, not a production Uber/Rapido replacement. The bundled UI still relies on local browser storage for some flows and is not fully wired to the API. SQLite and static owner-token checks are development-only. Real customer onboarding, OTP identity, production RBAC, verified KYC, dispatch, fare calculation, GPS, payments, payouts, notifications and production operations are not yet implemented.
+The APK is an installable **debug/test prototype**, not a production transport marketplace. Customer/partner/support flows now call the production API contract after an HTTPS URL and OTP session are configured, but no live API has been deployed. Staff/Owner demonstration surfaces remain incomplete. SQLite and static owner-token checks are development-only. Verified KYC, driver provisioning, GPS, payment, payout, realtime updates and production operations remain gated.
 
 Do not collect real customer data, KYC documents or payments using this build; do not accept real transport bookings based on this prototype.
 
