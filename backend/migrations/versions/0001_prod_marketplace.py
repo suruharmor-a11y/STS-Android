@@ -140,7 +140,7 @@ def upgrade():
 
     for table in ("user_profiles", "partner_applications", "drivers", "fare_rules", "fare_quotes", "bookings", "audit_events", "driver_booking_declines", "support_tickets"):
         op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
-        op.execute(f"DO $ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN EXECUTE 'REVOKE ALL ON TABLE {table} FROM anon'; END IF; IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN EXECUTE 'REVOKE ALL ON TABLE {table} FROM authenticated'; END IF; END $")
+        op.execute(f"DO $body$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN EXECUTE 'REVOKE ALL ON TABLE {table} FROM anon'; END IF; IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN EXECUTE 'REVOKE ALL ON TABLE {table} FROM authenticated'; END IF; END $body$")
 
 
 def downgrade():
