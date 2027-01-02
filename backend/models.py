@@ -77,6 +77,8 @@ class FareQuote(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     consumed: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    pickup_latitude: Mapped[float | None] = mapped_column(Numeric(10, 7), nullable=True)
+    pickup_longitude: Mapped[float | None] = mapped_column(Numeric(10, 7), nullable=True)
 
 
 class Booking(Base):
@@ -95,6 +97,8 @@ class Booking(Base):
     fare_total: Mapped[float] = mapped_column(Numeric(10, 2))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    pickup_latitude: Mapped[float | None] = mapped_column(Numeric(10, 7), nullable=True)
+    pickup_longitude: Mapped[float | None] = mapped_column(Numeric(10, 7), nullable=True)
 
 
 class AuditEvent(Base):
