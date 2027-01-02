@@ -1,29 +1,37 @@
 # STS — SATYANAAM TRANSPORT SERVICE
 
-This repository is an **early prototype**, not the complete production STS platform. The bundled Android app currently displays a local HTML demonstration. It is not yet connected to the FastAPI backend or the original Emergent website.
+Premium mobility and logistics platform. This repository currently contains an Android WebView prototype, a FastAPI development API and a responsive web demonstration.
 
-## What is currently present
-- Hindi-first responsive demonstration UI with Customer, Partner, Staff and Owner sections.
-- Android WebView shell bundling the demonstration UI for offline display.
-- FastAPI development API with SQLite persistence for booking requests, partner applications and support tickets.
-- Owner-token-protected prototype endpoints for partner decisions and service listing/creation.
-- GitHub Actions checks for backend tests and Android debug APK build.
+## Repository scope
+Only this repository is the source of truth for STS Android prototype work. Development changes are made on `work/enterprise-apk-release`; `main` remains untouched by this workstream.
 
-## Critical limitations — not ready for real customers
-- Android UI actions currently use device-local browser storage. They do not call the backend API.
-- No production deployment, managed database, account login, OTP, complete server-side RBAC, KYC upload/storage, payment gateway, live GPS/maps, driver dispatch, fare engine or push/SMS/WhatsApp notifications.
-- Owner-token API protection is only a development foundation. It is not a complete secure Owner login system.
-- The actual Emergent project source, original logo assets and production backend have not been imported into this repository. Therefore visual parity with the Emergent site is not verified.
-- Legal, privacy, transport licensing, security and operational reviews are outstanding.
+## Current verified capability
+- Android app packages the local web demonstration for offline launch.
+- The bundled experience contains Customer, Partner, Staff and Owner demonstration portals.
+- FastAPI development API supports booking request creation/look-up, partner applications, Owner decisions, service catalogue and support tickets using SQLite.
+- GitHub Actions validates Python syntax/tests and builds an Android debug APK artifact.
 
-**Do not use this build to accept real bookings, collect real customer information, KYC documents, or payments.** No production readiness or regulatory compliance is claimed.
+## Important: prototype, not production transport operation
+The APK is an installable **debug/test prototype**, not a production Uber/Rapido replacement. The bundled UI still relies on local browser storage for some flows and is not fully wired to the API. SQLite and static owner-token checks are development-only. Real customer onboarding, OTP identity, production RBAC, verified KYC, dispatch, fare calculation, GPS, payments, payouts, notifications and production operations are not yet implemented.
 
-## Backend development checks
-From the repository root:
+Do not collect real customer data, KYC documents or payments using this build; do not accept real transport bookings based on this prototype.
+
+## Local backend checks
 ```bash
 pip install -r backend/requirements.txt
+python -m py_compile backend/main.py backend/test_main.py
 python -m unittest discover -s backend -p 'test_*.py' -v
 ```
 
-## Build Android debug APK
-GitHub Actions runs backend checks and an Android debug build on pushes affecting `android/**`, `backend/**`, or the workflow. The APK is published as a short-lived Actions artifact. It is a debug/test build, not a Play Store release.
+## Android debug APK
+GitHub Actions workflow: [Build STS Android APK](.github/workflows/android-apk.yml)
+
+On a successful run, download the `STS-Android-debug` artifact from the workflow run's Artifacts section. This is an unsigned Android debug APK intended for testing and direct installation where Android permits it; it is not a Play Store-signed production release.
+
+## Delivery gates
+1. Audit and preserve existing code/assets.
+2. Establish design tokens and separate role-based experiences.
+3. Replace local-only demo actions with authenticated API contracts.
+4. Add proper managed identity, server-side authorization and persistent managed database.
+5. Add dispatch, fare, GPS, payments and notifications using approved providers.
+6. Complete security, privacy, accessibility, device and operational testing before real-world launch.
