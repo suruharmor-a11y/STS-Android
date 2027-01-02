@@ -12,6 +12,7 @@ on:
       - 'docs/**'
       - 'README.md'
       - 'android/app/src/main/java/**'
+      - 'android/app/src/main/AndroidManifest.xml'
 
 permissions:
   contents: read
