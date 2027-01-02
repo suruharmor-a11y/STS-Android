@@ -134,12 +134,14 @@ def ready(db: Session = Depends(get_db)):
         db.execute(select(1))
     except Exception:
         raise HTTPException(503, "Database unavailable")
-    configured = bool(os.getenv("SUPABASE_URL") and os.getenv("SUPABASE_PUBLISHABLE_KEY")
-                      and os.getenv("STS_OWNER_USER_ID"))
+    identity_ready = bool(os.getenv("SUPABASE_URL") and os.getenv("SUPABASE_PUBLISHABLE_KEY"))
+    maps_ready = bool(os.getenv("STS_MAPS_API_KEY"))
+    owner_ready = bool(os.getenv("STS_OWNER_USER_ID"))
+    configured = identity_ready and maps_ready and owner_ready and engine.dialect.name == "postgresql"
     return {"status": "ready" if configured else "degraded",
-            "database": "postgresql", "identity_provider_configured": bool(os.getenv("SUPABASE_URL")),
-            "maps_provider_configured": bool(os.getenv("STS_MAPS_API_KEY")),
-            "owner_identity_configured": bool(os.getenv("STS_OWNER_USER_ID"))}
+            "database": engine.dialect.name, "identity_provider_configured": identity_ready,
+            "maps_provider_configured": maps_ready,
+            "owner_identity_configured": owner_ready}
 
 
 @app.post("/v1/auth/otp/request")
