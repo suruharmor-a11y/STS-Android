@@ -72,10 +72,10 @@ let stsAccessToken='';
 const savedApiBase=(localStorage.getItem('sts_api_base')||'').trim();
 if(el('apiBaseInput'))el('apiBaseInput').value=savedApiBase;
 if(el('apiConfigResult'))el('apiConfigResult').textContent=savedApiBase?'API URL configured: '+savedApiBase:'Backend URL not configured. Real booking is disabled.';
-el('apiConfigForm').onsubmit=e=>{e.preventDefault();const value=el('apiBaseInput').value.trim().replace(/\\/$/,'');if(!/^https:\\/\\//i.test(value)){showApiError('apiConfigResult',new Error('Only HTTPS API URLs are allowed.'));return}localStorage.setItem('sts_api_base',value);el('apiConfigResult').textContent='HTTPS API URL saved. OTP login is required.'};
+el('apiConfigForm').onsubmit=e=>{e.preventDefault();const value=el('apiBaseInput').value.trim().replace(/\/$/,'');if(!/^https:\/\/\//i.test(value)){showApiError('apiConfigResult',new Error('Only HTTPS API URLs are allowed.'));return}localStorage.setItem('sts_api_base',value);el('apiConfigResult').textContent='HTTPS API URL saved. OTP login is required.'};
 async function apiRequest(path, options={}){
-  const base=(localStorage.getItem('sts_api_base')||'').trim().replace(/\\/$/,'');
-  if(!/^https:\\/\\//i.test(base)) throw new Error('Secure HTTPS Backend URL configure करें।');
+  const base=(localStorage.getItem('sts_api_base')||'').trim().replace(/\/$/,'');
+  if(!/^https:\/\/\//i.test(base)) throw new Error('Secure HTTPS Backend URL configure करें।');
   const headers={'Content-Type':'application/json',...(options.headers||{})};
   if(stsAccessToken)headers.Authorization='Bearer '+stsAccessToken;
   const response=await fetch(base+path,{...options,headers});
