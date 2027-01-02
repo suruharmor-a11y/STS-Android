@@ -412,6 +412,8 @@ def accept_booking(booking_id: uuid.UUID, user=Depends(require_roles("driver")),
     driver = db.scalar(select(Driver).where(Driver.user_id == user["id"]).with_for_update())
     if driver is None or not driver.approved or not driver.online:
         raise HTTPException(403, "Approved online driver session required")
+    if driver.latitude is None or driver.longitude is None or driver.location_updated_at is None or driver.location_updated_at < utcnow() - timedelta(minutes=3):
+        raise HTTPException(409, "Fresh GPS location is required to accept a booking")
     booking = db.scalar(select(Booking).where(Booking.id == booking_id).with_for_update())
     if booking is None:
         raise HTTPException(404, "Booking not found")
