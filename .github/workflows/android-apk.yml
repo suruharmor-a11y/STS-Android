@@ -60,6 +60,16 @@ jobs:
           python -m py_compile backend/main.py backend/test_main.py backend/prod_app.py backend/models.py backend/database.py backend/security.py backend/test_prod.py
           python -m unittest discover -s backend -p 'test_main.py' -v
 
+      - name: Validate bundled Android JavaScript syntax
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          html = Path("android/app/src/main/assets/index.html").read_text(encoding="utf-8")
+          script = html.split("<script>", 1)[1].split("</script>", 1)[0]
+          Path("/tmp/sts-bundle.js").write_text(script, encoding="utf-8")
+          PY
+          node --check /tmp/sts-bundle.js
+
       - name: Apply production PostgreSQL migrations
         working-directory: backend
         run: alembic upgrade head
