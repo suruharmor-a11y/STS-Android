@@ -204,6 +204,8 @@ def route_distance_m(origin, destination):
         if not payload.get("routes"):
             raise HTTPException(422, "Route could not be calculated")
         return int(payload["routes"][0]["distanceMeters"])
+    except httpx.HTTPStatusError:
+        raise HTTPException(502, "Maps provider rejected the route request")
     except httpx.RequestError:
         raise HTTPException(503, "Maps provider temporarily unavailable")
 
@@ -219,7 +221,7 @@ def fare_quote(data: FareQuoteIn, user=Depends(require_roles("customer", "staff"
     km = Decimal(distance_m) / Decimal(1000)
     fare = Decimal(rule.base_fare) + km * Decimal(rule.per_km)
     fare = max(fare, Decimal(rule.minimum_fare)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    quote = FareQuote(customer_id=user["id"], pickup=data.pickup, drop_location=data.drop,
+    quote = FareQuote(id=uuid.uuid4(), customer_id=user["id"], pickup=data.pickup, drop_location=data.drop,
                       vehicle_category=data.vehicle_category, distance_m=distance_m,
                       fare_total=fare, expires_at=utcnow() + timedelta(minutes=5))
     db.add(quote)
@@ -246,7 +248,7 @@ def create_booking(data: BookingIn, user=Depends(require_roles("customer")),
             return {"booking_id": str(existing.id), "status": existing.status, "duplicate": True}
         raise HTTPException(409, "Fare quote has already been used")
     quote.consumed = True
-    booking = Booking(customer_id=user["id"], quote_id=quote.id,
+    booking = Booking(id=uuid.uuid4(), customer_id=user["id"], quote_id=quote.id,
                       idempotency_key=data.idempotency_key, status="requested",
                       pickup=quote.pickup, drop_location=quote.drop_location,
                       vehicle_category=quote.vehicle_category, distance_m=quote.distance_m,
@@ -307,7 +309,7 @@ def apply_partner(data: PartnerApplicationIn, user=Depends(require_roles("custom
         PartnerApplication.status.in_(["pending", "approved"])))
     if existing:
         raise HTTPException(409, "An active or pending partner application already exists")
-    application = PartnerApplication(user_id=user["id"], partner_type=data.partner_type,
+    application = PartnerApplication(id=uuid.uuid4(), user_id=user["id"], partner_type=data.partner_type,
                                      legal_name=data.legal_name, vehicle_category=data.vehicle_category,
                                      vehicle_registration=data.vehicle_registration)
     db.add(application)
@@ -339,6 +341,7 @@ def driver_availability(data: DriverStatusIn, user=Depends(require_roles("driver
             raise HTTPException(409, "Complete the active trip before going offline")
     driver.online = data.online
     driver.updated_at = utcnow()
+    audit(db, user["id"], "driver.availability_changed", "driver", user["id"], {"online": data.online})
     db.commit()
     return {"online": driver.online}
 
@@ -423,7 +426,7 @@ def owner_partner_decision(application_id: uuid.UUID, approved: bool,
 def upsert_fare_rule(data: FareRuleIn, owner=Depends(require_owner), db: Session = Depends(get_db)):
     rule = db.scalar(select(FareRule).where(FareRule.vehicle_category == data.vehicle_category))
     if rule is None:
-        rule = FareRule(vehicle_category=data.vehicle_category)
+        rule = FareRule(id=uuid.uuid4(), vehicle_category=data.vehicle_category)
         db.add(rule)
     rule.base_fare = data.base_fare
     rule.per_km = data.per_km
@@ -520,7 +523,7 @@ def owner_audit_events(owner=Depends(require_owner), db: Session = Depends(get_d
 
 @app.post("/v1/support", status_code=201)
 def create_support_ticket(data: SupportIn, user=Depends(current_user), db: Session = Depends(get_db)):
-    ticket = SupportTicket(user_id=user["id"], subject=data.subject, message=data.message)
+    ticket = SupportTicket(id=uuid.uuid4(), user_id=user["id"], subject=data.subject, message=data.message)
     db.add(ticket)
     audit(db, user["id"], "support.ticket_created", "support_ticket", ticket.id)
     db.commit()
