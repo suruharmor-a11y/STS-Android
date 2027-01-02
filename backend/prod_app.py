@@ -237,7 +237,9 @@ def fare_quote(data: FareQuoteIn, user=Depends(require_roles("customer", "staff"
     fare = max(fare, Decimal(rule.minimum_fare)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     quote = FareQuote(id=uuid.uuid4(), customer_id=user["id"], pickup=data.pickup, drop_location=data.drop,
                       vehicle_category=data.vehicle_category, distance_m=distance_m,
-                      fare_total=fare, pickup_latitude=data.pickup_latitude, pickup_longitude=data.pickup_longitude, expires_at=utcnow() + timedelta(minutes=5))
+                      fare_total=fare, pickup_latitude=data.pickup_latitude, pickup_longitude=data.pickup_longitude,
+                      cargo_type=data.cargo_type, weight_kg=data.weight_kg,
+                      expires_at=utcnow() + timedelta(minutes=5))
     db.add(quote)
     db.commit()
     return {"quote_id": str(quote.id), "currency": "INR", "distance_m": distance_m,
