@@ -179,6 +179,26 @@ class ProductionApiTests(unittest.TestCase):
         self.assertEqual(result["items"][0]["cargo_type"], "Furniture")
         self.assertLess(result["items"][0]["pickup_distance_m"], 1000)
 
+    def test_owner_can_list_fare_rules_and_customer_cannot(self):
+        self.db.add(FareRule(vehicle_category="pickup", base_fare=Decimal("80"),
+                             per_km=Decimal("13"), minimum_fare=Decimal("100"),
+                             waiting_per_minute=Decimal("2"), commission_percent=Decimal("10"),
+                             enabled=True))
+        self.db.commit()
+        owner_user = {"id": self.owner_id, "profile": self.owner_profile,
+                      "claims": {"aal": "aal2"}}
+        prod_app.app.dependency_overrides[current_user] = lambda: owner_user
+        owner_client = TestClient(prod_app.app)
+        try:
+            response = owner_client.get("/v1/owner/fare-rules")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["items"][0]["vehicle_category"], "pickup")
+            self.assertEqual(response.json()["items"][0]["base_fare"], "80.00")
+        finally:
+            owner_client.close()
+            prod_app.app.dependency_overrides[current_user] = lambda: self.user
+        self.assertEqual(self.client.get("/v1/owner/fare-rules").status_code, 403)
+
 
 if __name__ == "__main__":
     unittest.main()
