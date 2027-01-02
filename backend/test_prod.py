@@ -10,7 +10,7 @@ from sqlalchemy import delete
 import prod_app
 from database import SessionLocal, engine
 from models import Base, Booking, Driver, FareQuote, FareRule, UserProfile
-from security import current_user
+from security import current_user, require_owner
 
 
 class ProductionApiTests(unittest.TestCase):
@@ -115,12 +115,11 @@ class ProductionApiTests(unittest.TestCase):
         owner_user = {"id": self.owner_id, "profile": self.owner_profile,
                       "claims": {"aal": "aal1"}}
         with patch.dict(os.environ, {"STS_OWNER_USER_ID": str(self.owner_id)}):
-            with self.assertRaises(Exception):
-                prod_app.owner_bookings(owner=prod_app.require_owner.__defaults__[0] if False else owner_user,
-                                        db=self.db)
-        owner_user["claims"]["aal"] = "aal2"
-        with patch.dict(os.environ, {"STS_OWNER_USER_ID": str(self.owner_id)}):
-            self.assertEqual(prod_app.owner_bookings(owner=owner_user, db=self.db), {"items": []})
+            with self.assertRaises(prod_app.HTTPException) as err:
+                require_owner(owner_user)
+            self.assertEqual(err.exception.status_code, 403)
+            owner_user["claims"]["aal"] = "aal2"
+            self.assertEqual(require_owner(owner_user), owner_user)
 
     def test_driver_must_be_approved_and_online_to_dispatch(self):
         self.user = {"id": self.driver_id, "profile": self.driver_profile, "claims": {"aal": "aal1"}}
