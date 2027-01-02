@@ -9,6 +9,7 @@ import uuid
 import logging
 import json
 import time
+import math
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
@@ -94,6 +95,8 @@ class FareQuoteIn(BaseModel):
     pickup: str = Field(min_length=3, max_length=240)
     drop: str = Field(min_length=3, max_length=240)
     vehicle_category: str = Field(min_length=2, max_length=40)
+    pickup_latitude: float | None = Field(default=None, ge=-90, le=90)
+    pickup_longitude: float | None = Field(default=None, ge=-180, le=180)
 
 
 class BookingIn(BaseModel):
@@ -144,7 +147,7 @@ def ready(db: Session = Depends(get_db)):
         revision = db.execute(text("SELECT version_num FROM alembic_version")).scalar_one_or_none()
     except Exception:
         raise HTTPException(503, "Database unavailable or migrations not applied")
-    schema_ready = revision == "0001_prod_marketplace"
+    schema_ready = revision == "0003_booking_pickup_coordinates"
     identity_ready = bool(os.getenv("SUPABASE_URL") and os.getenv("SUPABASE_PUBLISHABLE_KEY"))
     maps_ready = bool(os.getenv("STS_MAPS_API_KEY"))
     owner_ready = bool(os.getenv("STS_OWNER_USER_ID"))
@@ -228,7 +231,7 @@ def fare_quote(data: FareQuoteIn, user=Depends(require_roles("customer", "staff"
     fare = max(fare, Decimal(rule.minimum_fare)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     quote = FareQuote(id=uuid.uuid4(), customer_id=user["id"], pickup=data.pickup, drop_location=data.drop,
                       vehicle_category=data.vehicle_category, distance_m=distance_m,
-                      fare_total=fare, expires_at=utcnow() + timedelta(minutes=5))
+                      fare_total=fare, pickup_latitude=data.pickup_latitude, pickup_longitude=data.pickup_longitude, expires_at=utcnow() + timedelta(minutes=5))
     db.add(quote)
     db.commit()
     return {"quote_id": str(quote.id), "currency": "INR", "distance_m": distance_m,
@@ -257,7 +260,7 @@ def create_booking(data: BookingIn, user=Depends(require_roles("customer")),
                       idempotency_key=data.idempotency_key, status="requested",
                       pickup=quote.pickup, drop_location=quote.drop_location,
                       vehicle_category=quote.vehicle_category, distance_m=quote.distance_m,
-                      fare_total=quote.fare_total)
+                      fare_total=quote.fare_total, pickup_latitude=quote.pickup_latitude, pickup_longitude=quote.pickup_longitude)
     db.add(booking)
     audit(db, user["id"], "booking.requested", "booking", booking.id,
           {"fare_quote_id": str(quote.id)})
@@ -377,14 +380,25 @@ def driver_dispatch(user=Depends(require_roles("driver")), db: Session = Depends
     driver = db.get(Driver, user["id"])
     if driver is None or not driver.approved or not driver.online or not driver.available:
         raise HTTPException(403, "Approved available online driver session required")
+    if driver.latitude is None or driver.longitude is None or driver.location_updated_at is None or driver.location_updated_at < utcnow() - timedelta(minutes=3):
+        return {"items": [], "reason": "fresh_driver_location_required"}
     declined = select(DriverBookingDecline.booking_id).where(DriverBookingDecline.driver_id == user["id"])
-    rows = db.scalars(select(Booking).where(Booking.status == "requested",
-                                            Booking.vehicle_category == driver.vehicle_category,
-                                            ~Booking.id.in_(declined))
-                      .order_by(Booking.created_at.asc()).limit(20)).all()
-    return {"items": [{"booking_id": str(b.id), "pickup": b.pickup,
-                       "drop": b.drop_location, "fare_total": str(b.fare_total)} for b in rows]}
+    rows = db.scalars(select(Booking).where(Booking.status == "requested", Booking.vehicle_category == driver.vehicle_category, Booking.pickup_latitude.is_not(None), Booking.pickup_longitude.is_not(None), ~Booking.id.in_(declined)).order_by(Booking.created_at.asc()).limit(100)).all()
+    items = []
+    for b in rows:
+        distance = haversine_m(float(driver.latitude), float(driver.longitude), float(b.pickup_latitude), float(b.pickup_longitude))
+        if distance <= 25000:
+            items.append({"booking_id": str(b.id), "pickup": b.pickup, "drop": b.drop_location, "fare_total": str(b.fare_total), "pickup_distance_m": distance, "vehicle_category": b.vehicle_category})
+    items.sort(key=lambda x: x["pickup_distance_m"])
+    return {"items": items[:20], "matching": "nearest_eligible_driver_within_25km"}
 
+
+def haversine_m(lat1, lon1, lat2, lon2):
+    radius = 6371000
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = math.radians(lat2-lat1), math.radians(lon2-lon1)
+    a = math.sin(dp/2)**2 + math.cos(p1)*math.cos(p2)*math.sin(dl/2)**2
+    return int(2 * radius * math.asin(math.sqrt(a)))
 
 @app.post("/v1/driver/bookings/{booking_id}/accept")
 def accept_booking(booking_id: uuid.UUID, user=Depends(require_roles("driver")),
