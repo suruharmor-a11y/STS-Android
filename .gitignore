@@ -1,0 +1,12 @@
+# Local secrets and runtime state
+.env
+.env.*
+!.env.example
+*.sqlite3
+*.db
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+backend/.alembic/
