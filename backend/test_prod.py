@@ -187,17 +187,16 @@ class ProductionApiTests(unittest.TestCase):
         self.db.commit()
         owner_user = {"id": self.owner_id, "profile": self.owner_profile,
                       "claims": {"aal": "aal2"}}
-        prod_app.app.dependency_overrides[current_user] = lambda: owner_user
+        prod_app.app.dependency_overrides[require_owner] = lambda: owner_user
         owner_client = TestClient(prod_app.app)
         try:
-            with patch.dict(os.environ, {"STS_OWNER_USER_ID": str(self.owner_id)}):
-                response = owner_client.get("/v1/owner/fare-rules")
+            response = owner_client.get("/v1/owner/fare-rules")
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json()["items"][0]["vehicle_category"], "pickup")
             self.assertEqual(response.json()["items"][0]["base_fare"], "80.00")
         finally:
             owner_client.close()
-            prod_app.app.dependency_overrides[current_user] = lambda: self.user
+            prod_app.app.dependency_overrides.pop(require_owner, None)
         self.assertEqual(self.client.get("/v1/owner/fare-rules").status_code, 403)
 
 
