@@ -3,6 +3,8 @@ package in.sts.app;
 import android.app.Activity;
 import android.Manifest;
 import android.content.pm.PackageManager;
+import android.content.Intent;
+import android.net.Uri;
 import android.webkit.GeolocationPermissions;
 import android.os.Bundle;
 import android.webkit.WebChromeClient;
@@ -70,9 +72,16 @@ public class MainActivity extends Activity {
             }
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                String scheme = request.getUrl().getScheme();
                 String host = request.getUrl().getHost();
-                return !"https".equalsIgnoreCase(request.getUrl().getScheme())
-                        || !"appassets.androidplatform.net".equalsIgnoreCase(host);
+                if ("https".equalsIgnoreCase(scheme)
+                        && "appassets.androidplatform.net".equalsIgnoreCase(host)) return false;
+                if ("https".equalsIgnoreCase(scheme)) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(request.getUrl().toString())));
+                    } catch (Exception ignored) { }
+                }
+                return true;
             }
         });
         root.addView(web, new FrameLayout.LayoutParams(
