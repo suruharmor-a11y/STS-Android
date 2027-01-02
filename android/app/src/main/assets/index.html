@@ -57,6 +57,7 @@
 const KEY='sts_demo_v2';let db=load();function load(){try{return JSON.parse(localStorage.getItem(KEY))||{bookings:[],partners:[],support:[],tasks:[],services:['Local Cab','Outstation','Airport Transfer'],audit:[]}}catch(e){return {bookings:[],partners:[],support:[],tasks:[],services:['Local Cab','Outstation','Airport Transfer'],audit:[]}}}function save(){localStorage.setItem(KEY,JSON.stringify(db));render()}function uid(p){return p+'-'+Math.random().toString(36).slice(2,9).toUpperCase()}function log(msg){db.audit.unshift({msg,at:new Date().toLocaleString('hi-IN')});db.audit=db.audit.slice(0,80)}function el(id){return document.getElementById(id)}function formdata(f){return Object.fromEntries(new FormData(f))}
 el('roles').onclick=e=>{let b=e.target.closest('[data-role]');if(!b)return;document.querySelectorAll('[data-role]').forEach(x=>x.className='btn ghost');b.className='btn active';['customer','partner','staff','owner'].forEach(x=>el(x).classList.toggle('hide',x!==b.dataset.role));render()};
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.pane').forEach(x=>x.classList.toggle('hide',x.id!==b.dataset.tab));if(b.dataset.tab==='mybook')loadServerBookings()});
+document.querySelectorAll('[data-role]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.role==='partner')loadPartnerApplications()}));
 document.querySelectorAll('[data-owner-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-owner-tab]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.ownerpane').forEach(x=>x.classList.toggle('hide',x.id!==b.dataset.ownerTab))});
 async function apiRequest(path, options={}){
   const base=(localStorage.getItem('sts_api_base')||'').trim().replace(/\\/$/,'');
@@ -93,6 +94,13 @@ el('partnerForm').onsubmit=async e=>{
   }catch(error){showApiError('partnerResult',error)}
   finally{if(btn){btn.disabled=false;btn.textContent='आवेदन जमा करें'}}
 };
+async function loadPartnerApplications(){
+ const box=el('partnerList');const refs=JSON.parse(localStorage.getItem('sts_partner_application_refs')||'[]');
+ if(!refs.length){box.textContent='इस डिवाइस से कोई आवेदन संदर्भ नहीं मिला।';return}
+ box.textContent='Backend से आवेदन स्थिति लोड हो रही है…';const rows=[];
+ for(const ref of refs){try{const a=await apiRequest('/api/partner-applications/'+encodeURIComponent(ref.id)+'?mobile='+encodeURIComponent(ref.mobile));rows.push(a)}catch(err){rows.push({application_id:ref.id,status:'status_unavailable',error:err.message})}}
+ box.innerHTML=rows.map(a=>'<div class="item"><b>'+esc(a.application_id)+'</b> <span class="pill">'+esc(a.status)+'</span><div>'+esc(a.name||'')+' · '+esc(a.partner_type||'')+'</div>'+(a.error?'<div class="muted">'+esc(a.error)+'</div>':'')+'</div>').join('');
+}
 el('supportForm').onsubmit=e=>{e.preventDefault();let s={id:uid('SUP'),...formdata(e.target),at:new Date().toISOString()};db.support.unshift(s);log('सहायता अनुरोध '+s.id+' दर्ज');save();el('supportResult').textContent='डेमो सहायता अनुरोध: '+s.id;e.target.reset();el('supportResult').classList.remove('hide')};
 el('taskForm').onsubmit=e=>{e.preventDefault();let t={id:uid('TASK'),...formdata(e.target),status:'In progress',at:new Date().toISOString()};db.tasks.unshift(t);log('Staff task update '+t.id);save();el('taskResult').textContent='कार्य अपडेट स्थानीय डेमो में सेव हुआ: '+t.id;e.target.reset();el('taskResult').classList.remove('hide')};
 el('serviceForm').onsubmit=e=>{e.preventDefault();let n=formdata(e.target).service.trim();db.services.push(n);log('डेमो सेवा जोड़ी: '+n);save();e.target.reset()};
