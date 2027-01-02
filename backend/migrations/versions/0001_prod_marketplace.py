@@ -13,7 +13,7 @@ def upgrade():
     op.create_table(
         "user_profiles",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("phone", sa.String(20), nullable=False, unique=True),
+        sa.Column("phone", sa.String(20), nullable=False),
         sa.Column("display_name", sa.String(100), nullable=False, server_default=""),
         sa.Column("role", sa.String(20), nullable=False, server_default="customer"),
         sa.Column("active", sa.Boolean(), nullable=False, server_default=sa.true()),
@@ -29,7 +29,7 @@ def upgrade():
         sa.Column("partner_type", sa.String(24), nullable=False),
         sa.Column("legal_name", sa.String(120), nullable=False),
         sa.Column("vehicle_category", sa.String(40), nullable=False),
-        sa.Column("vehicle_registration", sa.String(30), nullable=False),
+        sa.Column("vehicle_registration", sa.String(30), nullable=False, unique=True),
         sa.Column("status", sa.String(24), nullable=False, server_default="pending"),
         sa.Column("kyc_status", sa.String(24), nullable=False, server_default="not_submitted"),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
