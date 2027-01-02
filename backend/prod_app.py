@@ -191,10 +191,14 @@ def fare_quote(data: FareQuoteIn, user=Depends(require_roles("customer", "staff"
 @app.post("/v1/bookings", status_code=201)
 def create_booking(data: BookingIn, user=Depends(require_roles("customer")),
                    db: Session = Depends(get_db)):
+    existing = db.scalar(select(Booking).where(Booking.customer_id == user["id"],
+                                                   Booking.idempotency_key == data.idempotency_key))
+    if existing:
+        return {"booking_id": str(existing.id), "status": existing.status, "duplicate": True}
     quote = db.scalar(select(FareQuote).where(FareQuote.id == data.quote_id,
                                              FareQuote.customer_id == user["id"]).with_for_update())
     if quote is None or quote.expires_at <= utcnow() or quote.consumed:
-        raise HTTPException(409, "Fare quote is missing, expired or not owned by this account")
+        raise HTTPException(409, "Fare quote is missing, expired, already used or not owned by this account")
     quote.consumed = True
     booking = Booking(customer_id=user["id"], quote_id=quote.id,
                       idempotency_key=data.idempotency_key, status="requested",
