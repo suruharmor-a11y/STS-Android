@@ -59,58 +59,61 @@ el('roles').onclick=e=>{let b=e.target.closest('[data-role]');if(!b)return;docum
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.pane').forEach(x=>x.classList.toggle('hide',x.id!==b.dataset.tab));if(b.dataset.tab==='mybook')loadServerBookings()});
 document.querySelectorAll('[data-role]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.role==='partner')loadPartnerApplications()}));
 document.querySelectorAll('[data-owner-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-owner-tab]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.ownerpane').forEach(x=>x.classList.toggle('hide',x.id!==b.dataset.ownerTab))});
+let stsAccessToken='';
+const savedApiBase=(localStorage.getItem('sts_api_base')||'').trim();
+if(el('apiBaseInput'))el('apiBaseInput').value=savedApiBase;
+if(el('apiConfigResult'))el('apiConfigResult').textContent=savedApiBase?'API URL configured: '+savedApiBase:'Backend URL not configured. Real booking is disabled.';
+el('apiConfigForm').onsubmit=e=>{e.preventDefault();const value=el('apiBaseInput').value.trim().replace(/\\/$/,'');if(!/^https:\\/\\//i.test(value)){showApiError('apiConfigResult',new Error('Only HTTPS API URLs are allowed.'));return}localStorage.setItem('sts_api_base',value);el('apiConfigResult').textContent='HTTPS API URL saved. OTP login is required.'};
 async function apiRequest(path, options={}){
   const base=(localStorage.getItem('sts_api_base')||'').trim().replace(/\\/$/,'');
-  if(!base) throw new Error('Backend URL configured नहीं है। अभी यह ऐप offline demo mode में है।');
-  const response=await fetch(base+path,{...options,headers:{'Content-Type':'application/json',...(options.headers||{})}});
+  if(!/^https:\\/\\//i.test(base)) throw new Error('Secure HTTPS Backend URL configure करें।');
+  const headers={'Content-Type':'application/json',...(options.headers||{})};
+  if(stsAccessToken)headers.Authorization='Bearer '+stsAccessToken;
+  const response=await fetch(base+path,{...options,headers});
   let payload={};try{payload=await response.json()}catch(_){}
+  if(response.status===401){stsAccessToken='';el('authResult').textContent='Session expired. Please login again.'}
   if(!response.ok) throw new Error(payload.detail||('API request failed ('+response.status+')'));
   return payload;
 }
+el('otpRequestForm').onsubmit=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('button');b.disabled=true;b.textContent='Sending…';try{const phone=new FormData(f).get('phone');await apiRequest('/v1/auth/otp/request',{method:'POST',body:JSON.stringify({phone})});el('authResult').textContent='OTP request submitted. Check SMS; codes are rate-limited and expire per provider settings.'}catch(err){showApiError('authResult',err)}finally{b.disabled=false;b.textContent='Send OTP'}};
+el('otpVerifyForm').onsubmit=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('button');b.disabled=true;b.textContent='Verifying…';try{const phone=new FormData(el('otpRequestForm')).get('phone'),token=new FormData(f).get('token');const session=await apiRequest('/v1/auth/otp/verify',{method:'POST',body:JSON.stringify({phone,token})});if(!session.access_token)throw new Error('Identity provider did not return an access token');stsAccessToken=session.access_token;const me=await apiRequest('/v1/me');el('authResult').textContent='Signed in · '+me.phone+' · role: '+me.role+' · token kept in memory for this app session.';f.reset()}catch(err){showApiError('authResult',err)}finally{b.disabled=false;b.textContent='Verify & Login'}};
+
 function showApiError(id,error){
   el(id).textContent='Backend समस्या: '+(error?.message||String(error));
   el(id).classList.remove('hide');
 }
 el('bookingForm').onsubmit=async e=>{
-  e.preventDefault();const f=e.target;const d=formdata(f);
-  const btn=f.querySelector('button[type=submit],button:not([type])');if(btn){btn.disabled=true;btn.textContent='भेज रहे हैं…'}
-  try{
-    const [quote]=await Promise.all([apiRequest('/api/fare-quotes',{method:'POST',body:JSON.stringify({vehicle_type:d.vehicle,distance_km:Number(d.distance_km||1),waiting_minutes:0})})]);
-    const booking=await apiRequest('/api/bookings',{method:'POST',body:JSON.stringify({customer_name:d.name,mobile:d.mobile,pickup:d.pickup,drop:d.drop,vehicle_type:d.vehicle,distance_km:Number(d.distance_km||1)})});
-    el('bookingResult').textContent='Backend में अनुरोध दर्ज: '+booking.booking_id+' · स्थिति: '+booking.status+' · प्रारंभिक अनुमान: ₹'+quote.estimated_total+' (development estimate; final fare नहीं)';
-    el('bookingResult').classList.remove('hide');f.reset();
-    const stored=JSON.parse(localStorage.getItem('sts_server_booking_refs')||'[]');stored.unshift({id:booking.booking_id,mobile:d.mobile});localStorage.setItem('sts_server_booking_refs',JSON.stringify(stored.slice(0,30)));
-  }catch(error){showApiError('bookingResult',error)}
-  finally{if(btn){btn.disabled=false;btn.textContent='बुकिंग अनुरोध भेजें'}}
+ e.preventDefault();const f=e.target,d=formdata(f),btn=f.querySelector('button');btn.disabled=true;btn.textContent='Submitting securely…';
+ try{
+  const quote=await apiRequest('/v1/fare-quotes',{method:'POST',body:JSON.stringify({pickup:d.pickup,drop:d.drop,vehicle_category:d.vehicle})});
+  const booking=await apiRequest('/v1/bookings',{method:'POST',body:JSON.stringify({quote_id:quote.quote_id,idempotency_key:crypto.randomUUID()})});
+  el('bookingResult').textContent='Server booking created: '+booking.booking_id+' · '+booking.status+' · Fare ₹'+quote.fare_total+' · route '+(quote.distance_m/1000).toFixed(1)+' km';
+  el('bookingResult').classList.remove('hide');f.reset();
+ }catch(err){showApiError('bookingResult',err)}
+ finally{btn.disabled=false;btn.textContent='बुकिंग अनुरोध भेजें'}
 };
 el('partnerForm').onsubmit=async e=>{
-  e.preventDefault();const f=e.target,d=formdata(f);
-  const btn=f.querySelector('button[type=submit],button:not([type])');if(btn){btn.disabled=true;btn.textContent='जमा हो रहा है…'}
-  try{
-    const p=await apiRequest('/api/partner-applications',{method:'POST',body:JSON.stringify({name:d.name,mobile:d.mobile,partner_type:d.type})});
-    el('partnerResult').textContent='Backend में आवेदन दर्ज: '+p.application_id+' · '+p.status+' · Owner approval से पहले Partner inactive रहेगा।';
-    el('partnerResult').classList.remove('hide');f.reset();
-    const refs=JSON.parse(localStorage.getItem('sts_partner_application_refs')||'[]');refs.unshift({id:p.application_id,mobile:d.mobile});localStorage.setItem('sts_partner_application_refs',JSON.stringify(refs.slice(0,30)));
-  }catch(error){showApiError('partnerResult',error)}
-  finally{if(btn){btn.disabled=false;btn.textContent='आवेदन जमा करें'}}
+ e.preventDefault();const f=e.target,d=formdata(f),btn=f.querySelector('button');btn.disabled=true;btn.textContent='Submitting securely…';
+ try{
+  const p=await apiRequest('/v1/partner/applications',{method:'POST',body:JSON.stringify({partner_type:d.type,legal_name:d.name,vehicle_category:d.vehicle_category,vehicle_registration:d.vehicle_registration})});
+  el('partnerResult').textContent='Server application received: '+p.application_id+' · '+p.status+' · KYC: '+p.kyc_status+' · Account inactive pending verification and Owner approval.';
+  el('partnerResult').classList.remove('hide');f.reset();
+ }catch(err){showApiError('partnerResult',err)}
+ finally{btn.disabled=false;btn.textContent='आवेदन जमा करें'}
 };
 async function loadPartnerApplications(){
- const box=el('partnerList');const refs=JSON.parse(localStorage.getItem('sts_partner_application_refs')||'[]');
- if(!refs.length){box.textContent='इस डिवाइस से कोई आवेदन संदर्भ नहीं मिला।';return}
- box.textContent='Backend से आवेदन स्थिति लोड हो रही है…';const rows=[];
- for(const ref of refs){try{const a=await apiRequest('/api/partner-applications/'+encodeURIComponent(ref.id)+'?mobile='+encodeURIComponent(ref.mobile));rows.push(a)}catch(err){rows.push({application_id:ref.id,status:'status_unavailable',error:err.message})}}
- box.innerHTML=rows.map(a=>'<div class="item"><b>'+esc(a.application_id)+'</b> <span class="pill">'+esc(a.status)+'</span><div>'+esc(a.name||'')+' · '+esc(a.partner_type||'')+'</div>'+(a.error?'<div class="muted">'+esc(a.error)+'</div>':'')+'</div>').join('');
+ const box=el('partnerList');box.textContent='Loading your application from server…';
+ try{const a=await apiRequest('/v1/partner/applications/me');box.innerHTML='<div class="item"><b>'+esc(a.application_id)+'</b> <span class="pill">'+esc(a.status)+'</span><div>KYC: '+esc(a.kyc_status)+'</div></div>'}
+ catch(err){box.textContent='Backend error: '+err.message}
 }
 el('supportForm').onsubmit=e=>{e.preventDefault();let s={id:uid('SUP'),...formdata(e.target),at:new Date().toISOString()};db.support.unshift(s);log('सहायता अनुरोध '+s.id+' दर्ज');save();el('supportResult').textContent='डेमो सहायता अनुरोध: '+s.id;e.target.reset();el('supportResult').classList.remove('hide')};
 el('taskForm').onsubmit=e=>{e.preventDefault();let t={id:uid('TASK'),...formdata(e.target),status:'In progress',at:new Date().toISOString()};db.tasks.unshift(t);log('Staff task update '+t.id);save();el('taskResult').textContent='कार्य अपडेट स्थानीय डेमो में सेव हुआ: '+t.id;e.target.reset();el('taskResult').classList.remove('hide')};
 el('serviceForm').onsubmit=e=>{e.preventDefault();let n=formdata(e.target).service.trim();db.services.push(n);log('डेमो सेवा जोड़ी: '+n);save();e.target.reset()};
 async function loadServerBookings(){
- const box=el('bookingList');box.textContent='Backend से बुकिंग लोड हो रही हैं…';
- const refs=JSON.parse(localStorage.getItem('sts_server_booking_refs')||'[]');
- if(!refs.length){box.textContent='इस डिवाइस में कोई server booking reference नहीं है।';return}
- const items=[];
- for(const ref of refs){try{const b=await apiRequest('/api/bookings/'+encodeURIComponent(ref.id));items.push({...b,mobile:ref.mobile})}catch(err){items.push({booking_id:ref.id,status:'status_unavailable',error:err.message})}}
- box.innerHTML=items.map(b=>'<div class="item"><b>'+esc(b.booking_id)+'</b> <span class="pill">'+esc(b.status)+'</span><div>'+esc(b.pickup||'')+' → '+esc(b.drop_location||'')+'</div><div class="muted">'+esc(b.vehicle_type||'')+'</div>'+(b.status==='received'||b.status==='pending'?'<button class="btn ghost" data-cancel-booking="'+esc(b.booking_id)+'" data-mobile="'+esc(b.mobile||'')+'">Cancel request</button>':'')+(b.error?'<div class="muted">'+esc(b.error)+'</div>':'')+'</div>').join('')||'अभी कोई बुकिंग नहीं।';
+ const box=el('bookingList');box.textContent='Loading bookings from server…';
+ try{const result=await apiRequest('/v1/bookings');const items=result.items||[];
+ box.innerHTML=items.map(b=>'<div class="item"><b>'+esc(b.booking_id)+'</b> <span class="pill">'+esc(b.status)+'</span><div>'+esc(b.pickup||'')+' → '+esc(b.drop||'')+'</div><div class="muted">₹'+esc(b.fare_total||'')+'</div>'+(b.status==='requested'?'<button class="btn ghost" data-cancel-booking="'+esc(b.booking_id)+'">Cancel request</button>':'')+'</div>').join('')||'No server bookings found.'}
+ catch(err){box.textContent='Backend error: '+err.message}
 }
 el('bookingList').addEventListener('click',async e=>{
  const btn=e.target.closest('[data-cancel-booking]');if(!btn)return;
