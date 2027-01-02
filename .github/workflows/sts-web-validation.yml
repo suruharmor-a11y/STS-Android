@@ -1,0 +1,45 @@
+name: Validate STS Web Platform
+on:
+  push:
+    branches:
+      - work/sts-full-platform-v1
+  pull_request:
+    branches:
+      - main
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate browser JavaScript
+        run: |
+          node --check web/assets/sts.js
+          node --check web/assets/driver.js
+      - name: Validate required web artifacts
+        run: |
+          test -s web/index.html
+          test -s web/admin.html
+          test -s web/assets/sts.css
+          test -s web/assets/sts.js
+          test -s web/driver.html
+          test -s web/assets/driver.js
+      - name: Validate HTML structure
+        run: |
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class Check(HTMLParser):
+              def error(self, message):
+                  raise RuntimeError(message)
+          for path in (Path("web/index.html"), Path("web/admin.html"), Path("web/driver.html")):
+              parser = Check()
+              parser.feed(path.read_text(encoding="utf-8"))
+              parser.close()
+              print(f"PASS {path}")
+          PY
+
+      - name: Compile backend Python modules
+        run: python -m compileall -q backend
