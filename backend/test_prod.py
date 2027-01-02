@@ -5,6 +5,7 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy import delete
 
 import prod_app
@@ -128,11 +129,8 @@ class ProductionApiTests(unittest.TestCase):
             self.customer_id, prod_app.UserRoleIn(role="staff"),
             owner=owner_user, db=self.db)
         self.assertEqual(result["role"], "staff")
-        with self.assertRaises(prod_app.HTTPException) as err:
-            prod_app.owner_set_user_role(
-                self.customer_id, prod_app.UserRoleIn(role="driver"),
-                owner=owner_user, db=self.db)
-        self.assertEqual(err.exception.status_code, 422)
+        with self.assertRaises(ValidationError):
+            prod_app.UserRoleIn(role="driver")
 
     def test_driver_must_be_approved_and_online_to_dispatch(self):
         self.user = {"id": self.driver_id, "profile": self.driver_profile, "claims": {"aal": "aal1"}}
