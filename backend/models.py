@@ -79,6 +79,8 @@ class FareQuote(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     pickup_latitude: Mapped[float | None] = mapped_column(Numeric(10, 7), nullable=True)
     pickup_longitude: Mapped[float | None] = mapped_column(Numeric(10, 7), nullable=True)
+    cargo_type: Mapped[str] = mapped_column(String(120), default="सामान")
+    weight_kg: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
 
 
 class Booking(Base):
@@ -99,6 +101,8 @@ class Booking(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     pickup_latitude: Mapped[float | None] = mapped_column(Numeric(10, 7), nullable=True)
     pickup_longitude: Mapped[float | None] = mapped_column(Numeric(10, 7), nullable=True)
+    cargo_type: Mapped[str] = mapped_column(String(120), default="सामान")
+    weight_kg: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
 
 
 class AuditEvent(Base):
