@@ -30,7 +30,7 @@ class PartnerApplication(Base):
     partner_type: Mapped[str] = mapped_column(String(24))
     legal_name: Mapped[str] = mapped_column(String(120))
     vehicle_category: Mapped[str] = mapped_column(String(40))
-    vehicle_registration: Mapped[str] = mapped_column(String(30))
+    vehicle_registration: Mapped[str] = mapped_column(String(30), unique=True)
     status: Mapped[str] = mapped_column(String(24), default="pending", index=True)
     kyc_status: Mapped[str] = mapped_column(String(24), default="not_submitted")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
