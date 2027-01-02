@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from database import get_db, engine
-from models import Base, AuditEvent, Booking, Driver, FareQuote, FareRule, PartnerApplication
+from models import Base, AuditEvent, Booking, Driver, DriverBookingDecline, FareQuote, FareRule, PartnerApplication, UserProfile
 from security import current_user, require_owner, require_roles
 
 app = FastAPI(title="STS Production Transport API", version="1.0.0")
@@ -155,14 +155,15 @@ def route_distance_m(origin, destination):
     if not api_key:
         raise HTTPException(503, "Maps provider credentials are required for server-side route distance")
     try:
-        response = httpx.get("https://maps.googleapis.com/maps/api/directions/json",
-                             params={"origin": origin, "destination": destination, "key": api_key},
-                             timeout=12)
+        response = httpx.post("https://routes.googleapis.com/directions/v2:computeRoutes",
+                              headers={"X-Goog-Api-Key": api_key, "X-Goog-FieldMask": "routes.distanceMeters"},
+                              json={"origin": {"address": origin}, "destination": {"address": destination},
+                                    "travelMode": "DRIVE", "routingPreference": "TRAFFIC_AWARE"}, timeout=12)
         response.raise_for_status()
         payload = response.json()
-        if payload.get("status") != "OK" or not payload.get("routes"):
+        if not payload.get("routes"):
             raise HTTPException(422, "Route could not be calculated")
-        return int(payload["routes"][0]["legs"][0]["distance"]["value"])
+        return int(payload["routes"][0]["distanceMeters"])
     except httpx.RequestError:
         raise HTTPException(503, "Maps provider temporarily unavailable")
 
@@ -192,8 +193,9 @@ def create_booking(data: BookingIn, user=Depends(require_roles("customer")),
                    db: Session = Depends(get_db)):
     quote = db.scalar(select(FareQuote).where(FareQuote.id == data.quote_id,
                                              FareQuote.customer_id == user["id"]).with_for_update())
-    if quote is None or quote.expires_at <= utcnow():
+    if quote is None or quote.expires_at <= utcnow() or quote.consumed:
         raise HTTPException(409, "Fare quote is missing, expired or not owned by this account")
+    quote.consumed = True
     booking = Booking(customer_id=user["id"], quote_id=quote.id,
                       idempotency_key=data.idempotency_key, status="requested",
                       pickup=quote.pickup, drop_location=quote.drop_location,
@@ -256,7 +258,8 @@ def apply_partner(data: PartnerApplicationIn, user=Depends(require_roles("custom
     if existing:
         raise HTTPException(409, "An active or pending partner application already exists")
     application = PartnerApplication(user_id=user["id"], partner_type=data.partner_type,
-                                     legal_name=data.legal_name)
+                                     legal_name=data.legal_name, vehicle_category=data.vehicle_category,
+                                     vehicle_registration=data.vehicle_registration)
     db.add(application)
     audit(db, user["id"], "partner.application_submitted", "partner_application", application.id)
     db.commit()
@@ -290,8 +293,10 @@ def driver_dispatch(user=Depends(require_roles("driver")), db: Session = Depends
     driver = db.get(Driver, user["id"])
     if driver is None or not driver.approved or not driver.online:
         raise HTTPException(403, "Approved online driver session required")
+    declined = select(DriverBookingDecline.booking_id).where(DriverBookingDecline.driver_id == user["id"])
     rows = db.scalars(select(Booking).where(Booking.status == "requested",
-                                            Booking.vehicle_category == driver.vehicle_category)
+                                            Booking.vehicle_category == driver.vehicle_category,
+                                            ~Booking.id.in_(declined))
                       .order_by(Booking.created_at.asc()).limit(20)).all()
     return {"items": [{"booking_id": str(b.id), "pickup": b.pickup,
                        "drop": b.drop_location, "fare_total": str(b.fare_total)} for b in rows]}
@@ -300,7 +305,7 @@ def driver_dispatch(user=Depends(require_roles("driver")), db: Session = Depends
 @app.post("/v1/driver/bookings/{booking_id}/accept")
 def accept_booking(booking_id: uuid.UUID, user=Depends(require_roles("driver")),
                   db: Session = Depends(get_db)):
-    driver = db.get(Driver, user["id"])
+    driver = db.scalar(select(Driver).where(Driver.user_id == user["id"]).with_for_update())
     if driver is None or not driver.approved or not driver.online:
         raise HTTPException(403, "Approved online driver session required")
     booking = db.scalar(select(Booking).where(Booking.id == booking_id).with_for_update())
@@ -390,3 +395,69 @@ def suspend_user(user_id: uuid.UUID, owner=Depends(require_owner), db: Session =
     audit(db, owner["id"], "user.suspended", "user_profile", user_id)
     db.commit()
     return {"user_id": str(user_id), "active": False}
+
+
+
+@app.post("/v1/driver/bookings/{booking_id}/reject")
+def reject_booking(booking_id: uuid.UUID, user=Depends(require_roles("driver")),
+                   db: Session = Depends(get_db)):
+    driver = db.get(Driver, user["id"])
+    if driver is None or not driver.approved or not driver.online:
+        raise HTTPException(403, "Approved online driver session required")
+    booking = db.get(Booking, booking_id)
+    if booking is None or booking.status != "requested" or booking.vehicle_category != driver.vehicle_category:
+        raise HTTPException(404, "Available booking not found")
+    existing = db.scalar(select(DriverBookingDecline).where(
+        DriverBookingDecline.driver_id == user["id"],
+        DriverBookingDecline.booking_id == booking_id))
+    if existing is None:
+        db.add(DriverBookingDecline(driver_id=user["id"], booking_id=booking_id))
+        audit(db, user["id"], "booking.rejected_by_driver", "booking", booking_id)
+        db.commit()
+    return {"booking_id": str(booking_id), "status": "rejected_by_driver"}
+
+
+@app.post("/v1/bookings/{booking_id}/cancel")
+def cancel_booking(booking_id: uuid.UUID, user=Depends(require_roles("customer")),
+                   db: Session = Depends(get_db)):
+    booking = db.scalar(select(Booking).where(Booking.id == booking_id).with_for_update())
+    if booking is None or booking.customer_id != user["id"]:
+        raise HTTPException(404, "Booking not found")
+    if booking.status != "requested":
+        raise HTTPException(409, "Only unaccepted bookings can be cancelled online")
+    booking.status = "cancelled"
+    booking.updated_at = utcnow()
+    audit(db, user["id"], "booking.cancelled_by_customer", "booking", booking.id)
+    db.commit()
+    return {"booking_id": str(booking.id), "status": booking.status}
+
+
+@app.get("/v1/owner/partner-applications")
+def owner_partner_applications(owner=Depends(require_owner), db: Session = Depends(get_db)):
+    rows = db.scalars(select(PartnerApplication).order_by(
+        PartnerApplication.created_at.desc()).limit(500)).all()
+    return {"items": [{"application_id": str(x.id), "user_id": str(x.user_id),
+                       "partner_type": x.partner_type, "legal_name": x.legal_name,
+                       "vehicle_category": x.vehicle_category,
+                       "vehicle_registration": x.vehicle_registration,
+                       "status": x.status, "kyc_status": x.kyc_status}
+                      for x in rows]}
+
+
+@app.get("/v1/owner/bookings")
+def owner_bookings(owner=Depends(require_owner), db: Session = Depends(get_db)):
+    rows = db.scalars(select(Booking).order_by(Booking.created_at.desc()).limit(500)).all()
+    return {"items": [{"booking_id": str(x.id), "customer_id": str(x.customer_id),
+                       "driver_id": str(x.driver_id) if x.driver_id else None,
+                       "status": x.status, "pickup": x.pickup,
+                       "drop": x.drop_location, "fare_total": str(x.fare_total)}
+                      for x in rows]}
+
+
+@app.get("/v1/owner/audit-events")
+def owner_audit_events(owner=Depends(require_owner), db: Session = Depends(get_db)):
+    rows = db.scalars(select(AuditEvent).order_by(AuditEvent.created_at.desc()).limit(500)).all()
+    return {"items": [{"event_id": str(x.id), "actor_id": str(x.actor_id) if x.actor_id else None,
+                       "action": x.action, "entity_type": x.entity_type,
+                       "entity_id": x.entity_id, "details": x.details,
+                       "created_at": x.created_at.isoformat()} for x in rows]}
