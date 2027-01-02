@@ -54,7 +54,7 @@ class BookingIn(BaseModel):
     pickup: str = Field(min_length=2, max_length=160)
     drop: str = Field(min_length=2, max_length=160)
     vehicle_type: str = Field(min_length=2, max_length=60)
-    distance_km: float = Field(gt=0, le=3000)
+    distance_km: float = Field(default=1, gt=0, le=3000)
 
 
 class PartnerIn(BaseModel):
