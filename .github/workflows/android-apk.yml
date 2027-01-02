@@ -43,6 +43,9 @@ jobs:
           python -m py_compile backend/main.py backend/test_main.py
           python -m unittest discover -s backend -p 'test_*.py' -v
           cd backend
+          python -c "from fastapi.testclient import TestClient; import tempfile, os, main; d=tempfile.TemporaryDirectory(); main.DB=os.path.join(d.name, 'api.sqlite3'); c=TestClient(main.app); assert c.get('/health').status_code == 200; q=c.post('/api/fare-quotes', json={'vehicle_type':'Car','distance_km':10,'waiting_minutes':5}); assert q.status_code == 200 and q.json()['estimated_total'] == 217.5; b=c.post('/api/bookings', json={'customer_name':'Test User','mobile':'9876543210','pickup':'Udaipur','drop':'Salumbar','vehicle_type':'Car','distance_km':10}); assert b.status_code == 201; assert c.get('/api/bookings/'+b.json()['booking_id']).status_code == 200; p=c.post('/api/partner-applications', json={'name':'Demo Driver','mobile':'9876543210','partner_type':'driver'}); assert p.status_code == 201 and p.json()['partner_active'] is False; assert c.get('/api/partner-applications/'+p.json()['application_id'], params={'mobile':'9876543210'}).status_code == 200; assert c.post('/api/bookings/'+b.json()['booking_id']+'/cancel', params={'mobile':'9876543210'}).json()['status'] == 'cancelled'; print('STS API integration smoke tests: PASS'); d.cleanup()"
+          cd ..
+          cd backend
           python -c "from main import app; print('STS API routes:', len(app.routes))"
 
       - name: Set up JDK 17
