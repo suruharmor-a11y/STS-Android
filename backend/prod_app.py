@@ -97,6 +97,8 @@ class FareQuoteIn(BaseModel):
     vehicle_category: str = Field(min_length=2, max_length=40)
     pickup_latitude: float | None = Field(default=None, ge=-90, le=90)
     pickup_longitude: float | None = Field(default=None, ge=-180, le=180)
+    cargo_type: str = Field(default="सामान", min_length=2, max_length=120)
+    weight_kg: Decimal | None = Field(default=None, gt=0, le=50000)
 
 
 class BookingIn(BaseModel):
@@ -147,7 +149,7 @@ def ready(db: Session = Depends(get_db)):
         revision = db.execute(text("SELECT version_num FROM alembic_version")).scalar_one_or_none()
     except Exception:
         raise HTTPException(503, "Database unavailable or migrations not applied")
-    schema_ready = revision == "0003_booking_pickup_coordinates"
+    schema_ready = revision == "0004_cargo_details"
     identity_ready = bool(os.getenv("SUPABASE_URL") and os.getenv("SUPABASE_PUBLISHABLE_KEY"))
     maps_ready = bool(os.getenv("STS_MAPS_API_KEY"))
     owner_ready = bool(os.getenv("STS_OWNER_USER_ID"))
@@ -260,7 +262,7 @@ def create_booking(data: BookingIn, user=Depends(require_roles("customer")),
                       idempotency_key=data.idempotency_key, status="requested",
                       pickup=quote.pickup, drop_location=quote.drop_location,
                       vehicle_category=quote.vehicle_category, distance_m=quote.distance_m,
-                      fare_total=quote.fare_total, pickup_latitude=quote.pickup_latitude, pickup_longitude=quote.pickup_longitude)
+                      fare_total=quote.fare_total, pickup_latitude=quote.pickup_latitude, pickup_longitude=quote.pickup_longitude, cargo_type=quote.cargo_type, weight_kg=quote.weight_kg)
     db.add(booking)
     audit(db, user["id"], "booking.requested", "booking", booking.id,
           {"fare_quote_id": str(quote.id)})
@@ -388,7 +390,7 @@ def driver_dispatch(user=Depends(require_roles("driver")), db: Session = Depends
     for b in rows:
         distance = haversine_m(float(driver.latitude), float(driver.longitude), float(b.pickup_latitude), float(b.pickup_longitude))
         if distance <= 25000:
-            items.append({"booking_id": str(b.id), "pickup": b.pickup, "drop": b.drop_location, "fare_total": str(b.fare_total), "pickup_distance_m": distance, "vehicle_category": b.vehicle_category})
+            items.append({"booking_id": str(b.id), "pickup": b.pickup, "drop": b.drop_location, "fare_total": str(b.fare_total), "pickup_distance_m": distance, "vehicle_category": b.vehicle_category, "cargo_type": b.cargo_type, "weight_kg": str(b.weight_kg) if b.weight_kg is not None else None})
     items.sort(key=lambda x: x["pickup_distance_m"])
     return {"items": items[:20], "matching": "nearest_eligible_driver_within_25km"}
 
