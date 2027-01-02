@@ -141,6 +141,37 @@ class ProductionApiTests(unittest.TestCase):
         response = self.client.get("/v1/driver/dispatch")
         self.assertEqual(response.status_code, 403)
 
+    def test_haversine_distance_is_accurate_for_nearby_pickup(self):
+        distance = prod_app.haversine_m(24.5854, 73.7125, 24.5954, 73.7125)
+        self.assertGreater(distance, 1000)
+        self.assertLess(distance, 1200)
+
+    def test_driver_dispatch_returns_only_nearby_matching_cargo(self):
+        self.db.add(Driver(user_id=self.driver_id, vehicle_category="pickup",
+                           vehicle_registration="RJ27AB1234", approved=True,
+                           online=True, available=True, latitude=Decimal("24.5854"),
+                           longitude=Decimal("73.7125"), location_updated_at=prod_app.utcnow()))
+        quote = FareQuote(customer_id=self.customer_id, pickup="Udaipur pickup",
+                          drop_location="Salumbar", vehicle_category="pickup",
+                          distance_m=12000, fare_total=Decimal("350"),
+                          pickup_latitude=Decimal("24.5900"), pickup_longitude=Decimal("73.7125"),
+                          expires_at=prod_app.utcnow() + prod_app.timedelta(minutes=5))
+        self.db.add(quote)
+        self.db.flush()
+        booking = Booking(customer_id=self.customer_id, quote_id=quote.id,
+                          idempotency_key="cargo-dispatch-key-0001", status="requested",
+                          pickup="Udaipur pickup", drop_location="Salumbar",
+                          vehicle_category="pickup", distance_m=12000, fare_total=Decimal("350"),
+                          pickup_latitude=Decimal("24.5900"), pickup_longitude=Decimal("73.7125"),
+                          cargo_type="Furniture", weight_kg=Decimal("250"))
+        self.db.add(booking)
+        self.db.commit()
+        driver_user = {"id": self.driver_id, "profile": self.driver_profile, "claims": {"aal": "aal1"}}
+        result = prod_app.driver_dispatch(user=driver_user, db=self.db)
+        self.assertEqual(len(result["items"]), 1)
+        self.assertEqual(result["items"][0]["cargo_type"], "Furniture")
+        self.assertLess(result["items"][0]["pickup_distance_m"], 1000)
+
 
 if __name__ == "__main__":
     unittest.main()
