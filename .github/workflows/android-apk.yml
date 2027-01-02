@@ -2,34 +2,82 @@ name: Build STS Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - work/enterprise-apk-release
     paths:
       - 'android/**'
       - 'backend/**'
       - '.github/workflows/android-apk.yml'
+      - 'docs/**'
+      - 'README.md'
 
 permissions:
   contents: read
 
+concurrency:
+  group: sts-android-apk-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
+    name: PostgreSQL API checks and Android debug APK
     runs-on: ubuntu-latest
+    env:
+      STS_ENVIRONMENT: test
+      DATABASE_URL: postgresql+psycopg://sts:sts_test_password@localhost:5432/sts_test
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: sts
+          POSTGRES_PASSWORD: sts_test_password
+          POSTGRES_DB: sts_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sts -d sts_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Check backend API
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
 
-      - name: Validate backend syntax and import
+      - name: Install backend dependencies
         run: |
+          python -m pip install --upgrade pip
           pip install -r backend/requirements.txt
-          python -m py_compile backend/main.py backend/test_main.py
-          python -m unittest discover -s backend -p 'test_*.py' -v
-          cd backend
-          python -c "from main import app; print('STS API routes:', len(app.routes))"
+
+      - name: Validate Python syntax and legacy development API tests
+        run: |
+          python -m py_compile backend/main.py backend/test_main.py backend/prod_app.py backend/models.py backend/database.py backend/security.py backend/test_prod.py
+          python -m unittest discover -s backend -p 'test_main.py' -v
+
+      - name: Validate bundled Android JavaScript syntax
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          html = Path("android/app/src/main/assets/index.html").read_text(encoding="utf-8")
+          script = html.split("<script>", 1)[1].split("</script>", 1)[0]
+          Path("/tmp/sts-bundle.js").write_text(script, encoding="utf-8")
+          PY
+          node --check /tmp/sts-bundle.js
+
+      - name: Apply production PostgreSQL migrations
+        working-directory: backend
+        run: alembic upgrade head
+
+      - name: Run PostgreSQL production API and security tests
+        run: |
+          python -m unittest discover -s backend -p 'test_prod.py' -v
+          python -c "import sys; sys.path.insert(0, 'backend'); import prod_app; print('Production API routes:', len(prod_app.app.routes))"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -37,29 +85,31 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # GitHub-hosted Ubuntu runners already include Android SDK.
-      # Avoid android-actions/setup-android here: its legacy "tools"
-      # package request fails against current SDK repositories.
       - name: Verify Android SDK
         run: |
           echo "ANDROID_HOME=${ANDROID_HOME}"
           test -d "${ANDROID_HOME}/platforms"
           ls "${ANDROID_HOME}/platforms"
-          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --version || true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
+      - name: Build Android debug APK
         working-directory: android
         run: gradle --no-daemon --stacktrace assembleDebug
 
-      - name: Verify APK output
+      - name: Verify APK file, package metadata and SHA-256
         run: |
-          test -s android/app/build/outputs/apk/debug/app-debug.apk
-          ls -lh android/app/build/outputs/apk/debug/app-debug.apk
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          file "$APK"
+          ls -lh "$APK"
+          sha256sum "$APK"
+          unzip -t "$APK"
+          test -f android/app/build/outputs/apk/debug/output-metadata.json
+          cat android/app/build/outputs/apk/debug/output-metadata.json
 
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
@@ -69,4 +119,4 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-# Rebuild after syncing the updated STS Android Help Centre interface.
+# Debug APK only. Production signing and real transport workflows require separate gates.
